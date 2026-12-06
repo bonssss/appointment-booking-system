@@ -1,0 +1,106 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "AppointmentBooking.API/1.0.0": {
+        "dependencies": {
+          "Swashbuckle.AspNetCore": "11.0.0"
+        },
+        "runtime": {
+          "AppointmentBooking.API.dll": {}
+        }
+      },
+      "Microsoft.OpenApi/3.11.0": {
+        "runtime": {
+          "lib/net8.0/Microsoft.OpenApi.dll": {
+            "assemblyVersion": "3.11.0.0",
+            "fileVersion": "3.11.0.0"
+          }
+        }
+      },
+      "Swashbuckle.AspNetCore/11.0.0": {
+        "dependencies": {
+          "Swashbuckle.AspNetCore.Swagger": "11.0.0",
+          "Swashbuckle.AspNetCore.SwaggerGen": "11.0.0",
+          "Swashbuckle.AspNetCore.SwaggerUI": "11.0.0"
+        }
+      },
+      "Swashbuckle.AspNetCore.Swagger/11.0.0": {
+        "dependencies": {
+          "Microsoft.OpenApi": "3.11.0"
+        },
+        "runtime": {
+          "lib/net10.0/Swashbuckle.AspNetCore.Swagger.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.0.3308"
+          }
+        }
+      },
+      "Swashbuckle.AspNetCore.SwaggerGen/11.0.0": {
+        "dependencies": {
+          "Swashbuckle.AspNetCore.Swagger": "11.0.0"
+        },
+        "runtime": {
+          "lib/net10.0/Swashbuckle.AspNetCore.SwaggerGen.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.0.3308"
+          }
+        }
+      },
+      "Swashbuckle.AspNetCore.SwaggerUI/11.0.0": {
+        "runtime": {
+          "lib/net10.0/Swashbuckle.AspNetCore.SwaggerUI.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.0.3308"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "AppointmentBooking.API/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.OpenApi/3.11.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-kvQz+mL/fnDw2VaE8zMyQhbMv7FmOYUydIhCVNKxQdrLu9XiMT/07DHwJ5YkRO2uzcxTFvMAKFKKywxoyLKHcA==",
+      "path": "microsoft.openapi/3.11.0",
+      "hashPath": "microsoft.openapi.3.11.0.nupkg.sha512"
+    },
+    "Swashbuckle.AspNetCore/11.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-d91xkDdKHJdPJjS0m+3Dvlucbhno6Q+ghvhzVch8hdxe/BvrEgvcjUjrpTzg6H/KIO1xKElnHuwdW3P5CYvOWw==",
+      "path": "swashbuckle.aspnetcore/11.0.0",
+      "hashPath": "swashbuckle.aspnetcore.11.0.0.nupkg.sha512"
+    },
+    "Swashbuckle.AspNetCore.Swagger/11.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-suqoUNiGtcZb3sCGkgCbsNLKqR9Nz+lJeYOs9Dd/UGjU+6pxoZbyV2Z+1jqa8iwgsttBNBJLJ+AhgH5SFec3Sw==",
+      "path": "swashbuckle.aspnetcore.swagger/11.0.0",
+      "hashPath": "swashbuckle.aspnetcore.swagger.11.0.0.nupkg.sha512"
+    },
+    "Swashbuckle.AspNetCore.SwaggerGen/11.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-WoCKZlvSLyNEHrdzbMrWqrtLm9NW4BxHyEi4S8MpOJqLLgsF8HV/+Mjq5+zaB/Yn3KryT7osyD9fRtsg5uj6wQ==",
+      "path": "swashbuckle.aspnetcore.swaggergen/11.0.0",
+      "hashPath": "swashbuckle.aspnetcore.swaggergen.11.0.0.nupkg.sha512"
+    },
+    "Swashbuckle.AspNetCore.SwaggerUI/11.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-WvmQe52t2Gei4j1zBPV6euNqdlOlE300p4ce1GTd7hJLV8sLEyIuwJ7IGcK/WK87G2OpEoIb3k2MxMhdQahWrA==",
+      "path": "swashbuckle.aspnetcore.swaggerui/11.0.0",
+      "hashPath": "swashbuckle.aspnetcore.swaggerui.11.0.0.nupkg.sha512"
+    }
+  }
+}

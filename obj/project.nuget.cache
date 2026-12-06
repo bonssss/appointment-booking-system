@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "dgSpecHash": "I0MpVxNqUgI=",
+  "success": true,
+  "projectFilePath": "/home/bonsa/Music/projects/appointment-setter/AppointmentBooking.API/AppointmentBooking.API.csproj",
+  "expectedPackageFiles": [
+    "/home/bonsa/.nuget/packages/microsoft.extensions.apidescription.server/10.0.0/microsoft.extensions.apidescription.server.10.0.0.nupkg.sha512",
+    "/home/bonsa/.nuget/packages/microsoft.openapi/3.11.0/microsoft.openapi.3.11.0.nupkg.sha512",
+    "/home/bonsa/.nuget/packages/swashbuckle.aspnetcore/11.0.0/swashbuckle.aspnetcore.11.0.0.nupkg.sha512",
+    "/home/bonsa/.nuget/packages/swashbuckle.aspnetcore.swagger/11.0.0/swashbuckle.aspnetcore.swagger.11.0.0.nupkg.sha512",
+    "/home/bonsa/.nuget/packages/swashbuckle.aspnetcore.swaggergen/11.0.0/swashbuckle.aspnetcore.swaggergen.11.0.0.nupkg.sha512",
+    "/home/bonsa/.nuget/packages/swashbuckle.aspnetcore.swaggerui/11.0.0/swashbuckle.aspnetcore.swaggerui.11.0.0.nupkg.sha512"
+  ],
+  "logs": []
+}
