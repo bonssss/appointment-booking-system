@@ -1,8 +1,8 @@
 # Appointment Booking & Management System
 
-A backend platform for discovering service providers, checking availability, booking appointments, and managing scheduling workflows. Designed with **ASP.NET Core Web API (.NET 10)**, **Clean Architecture**, **Entity Framework Core**, and **PostgreSQL**.
+A backend platform for discovering service providers, checking availability, booking appointments, and managing scheduling workflows. Built with **ASP.NET Core Web API (.NET 10)**, **Dapper**, and **PostgreSQL**.
 
-> **Project Status:** In Development — Initial API baseline (`AppointmentBooking.API`) with Swagger/OpenAPI configured; full Clean Architecture solution and domain features are being built according to the [SRS & SDD](./appointment_booking_srs_sdd.md).
+> **Project Status:** In Development — Single-project ASP.NET Core Web API (`AppointmentBooking.API`) with Swagger/OpenAPI configured and initial authentication service scaffolding in progress, guided by the requirements in [appointment_booking_srs_sdd.md](./appointment_booking_srs_sdd.md).
 
 ## Overview
 
@@ -10,7 +10,7 @@ The Appointment Booking & Management System is a multi-role appointment platform
 
 Customers can discover providers and services, check real-time availability, book appointments, and manage their reservations. Providers can manage their profiles, services, recurring weekly schedules, blocked periods, and appointments. Administrators oversee users, service categories, and platform operations.
 
-The system is designed as a **modular monolith** following **Clean Architecture** principles to keep business rules maintainable, testable, and independent of infrastructure concerns.
+The system is organized as a streamlined single-project **ASP.NET Core Web API** (`AppointmentBooking.API`) structured by responsibility (`Controllers/`, `Services/`, `Models/`, `DTOS/`, `Middleware/`).
 
 ## User Roles
 
@@ -52,66 +52,52 @@ The system is designed as a **modular monolith** following **Clean Architecture*
 
 ## Technology Stack
 
-| Area | Planned / Current Choice | Notes |
+| Area | Technology | Notes |
 |---|---|---|
-| **Runtime** | .NET 10 (LTS) | Currently configured in `AppointmentBooking.API.csproj` |
-| **API** | ASP.NET Core Web API (Controllers / REST) | Initial `/api/v1` convention |
-| **API Documentation** | OpenAPI / Swagger (`Swashbuckle.AspNetCore` `11.0.0`) | Currently active in Development |
-| **Architecture** | Clean Architecture (Modular Monolith) | Target 4-layer solution |
-| **Database & ORM** | PostgreSQL + Entity Framework Core (`Npgsql`) | Planned (Milestone 1) |
-| **Auth & Security** | ASP.NET Core Identity + JWT Bearer | Planned (Milestone 2) |
-| **Validation & Mapping** | FluentValidation + Mapster / manual mapping | Planned |
-| **Logging & Background Jobs** | Serilog + Hangfire / hosted services | Planned (Milestone 6) |
-| **Caching** | Redis (optional) | Add after measuring need |
-| **Testing** | xUnit + ASP.NET Core integration test host | Planned (Milestone 7) |
-| **Containers** | Docker & Docker Compose | Planned (Milestone 7) |
+| **Runtime** | .NET 10 (LTS) | Configured in `AppointmentBooking.API.csproj` |
+| **API** | ASP.NET Core Web API (Controllers / REST) | `/api/v1` convention |
+| **API Documentation** | OpenAPI / Swagger (`Swashbuckle.AspNetCore` `11.0.0`) | Active in Development |
+| **Data Access** | Dapper (`DapperContext`) | Lightweight SQL micro-ORM |
+| **Database** | PostgreSQL | Target relational database |
+| **Auth & Security** | JWT Bearer | Authentication & role-based access |
+| **Testing** | xUnit | Planned |
+| **Containers** | Docker & Docker Compose | Planned |
 | **AI Integration** | OpenAI API | Planned (Milestone 8) |
 
 ## Project Structure
 
-### Current Repository State
-
-The repository currently contains the initial Web API project and specification document:
+The project uses a single ASP.NET Core Web API layout organized by folder:
 
 ```text
 AppointmentBooking.API/
 ├── Controllers/
-│   └── AuthController.cs          # Placeholder for authentication endpoints
-├── DTOS/                          # Placeholder for request/response DTOs
-├── Middleware/                    # Placeholder for global exception & cross-cutting middleware
-├── Models/                        # Placeholder for models
+│   └── AuthController.cs              # Authentication endpoints
+├── DTOS/                              # Request and response DTOs
+├── Middleware/                        # Cross-cutting middleware (e.g., error handling)
+├── Models/
+│   └── Users.cs                       # User model (Id, Name, Email, Password, Role)
+├── Services/
+│   └── AuthServices/
+│       ├── IAuthServices.cs           # Authentication service contract
+│       └── Authservices.cs            # Authentication service (Dapper-based)
 ├── Properties/
-│   └── launchSettings.json        # Local HTTP (5036) & HTTPS (7014) profiles
-├── Services/                      # Placeholder for application/domain services
-├── Program.cs                     # ASP.NET Core startup & Swagger/OpenAPI setup
-├── AppointmentBooking.API.csproj  # .NET 10 Web API project
+│   └── launchSettings.json            # Local HTTP (5036) & HTTPS (7014) profiles
+├── Program.cs                         # Startup, DI, and Swagger/OpenAPI setup
+├── AppointmentBooking.API.csproj      # .NET 10 Web API project
 ├── appsettings.json
 ├── appsettings.Development.json
-├── appointment_booking_srs_sdd.md # Full SRS & SDD (v1.0)
+├── appointment_booking_srs_sdd.md     # Full SRS & SDD (v1.0)
 └── ReadME.md
 ```
 
-### Target Solution Structure (Planned)
+### Folder Responsibilities
 
-As implementation progresses, the codebase will be organized into a Clean Architecture solution:
-
-```text
-AppointmentBooking.sln
-├── src/
-│   ├── AppointmentBooking.Domain/          # Entities, value objects, enums, domain events, exceptions
-│   ├── AppointmentBooking.Application/     # Use cases (Commands/Queries), abstractions, validation, behaviors
-│   ├── AppointmentBooking.Infrastructure/  # EF Core, PostgreSQL, Identity, email, background jobs, AI
-│   └── AppointmentBooking.API/             # Controllers, middleware, authorization, contracts, Program.cs
-├── tests/
-│   ├── AppointmentBooking.Domain.Tests/
-│   ├── AppointmentBooking.Application.Tests/
-│   └── AppointmentBooking.IntegrationTests/
-├── docs/
-├── docker-compose.yml
-└── README.md
-```
-
-**Dependency Rules:** `API` → `Application` & `Infrastructure`; `Infrastructure` → `Application` & `Domain`; `Application` → `Domain`; `Domain` has zero external project dependencies.
+- **`Controllers/`** — REST API controllers handling HTTP requests, routing, and responses.
+- **`Services/`** — Business logic and data-access services grouped by feature (e.g., `AuthServices/`).
+- **`Models/`** — Domain/database models (e.g., `Users`).
+- **`DTOS/`** — Data Transfer Objects for API request/response contracts.
+- **`Middleware/`** — Request pipeline middleware (exception handling, logging, etc.).
+- **`Context/`** *(referenced by `Authservices`)* — Database connection context (`DapperContext`).
 
 ## Core Domain Model
 
@@ -177,6 +163,13 @@ git clone https://github.com/bonssss/appointment-booking-system.git
 cd appointment-booking-system
 ```
 
+Configure local development secrets using .NET User Secrets (never commit credentials or JWT keys to `appsettings.json` or `appsettings.Development.json`):
+
+```bash
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=appointment_booking;Username=postgres;Password=YOUR_PASSWORD"
+dotnet user-secrets set "Jwt:Key" "YOUR_LOCAL_DEV_JWT_SIGNING_KEY_AT_LEAST_32_CHARS"
+```
+
 Restore, build, and run the current API project:
 
 ```bash
@@ -189,13 +182,13 @@ When running in `Development` mode, Swagger UI is available at:
 - `https://localhost:7014/swagger` (HTTPS profile)
 - `http://localhost:5036/swagger` (HTTP profile)
 
-> **Note:** Database connection strings, EF Core migrations, and Docker Compose configuration will be added as PostgreSQL integration is implemented in Milestone 1. Never commit secrets (JWT signing keys, database credentials, or API keys) to `appsettings.json`.
+> **Note:** Database connection strings, schema setup/migrations, and Docker Compose configuration will be added as PostgreSQL integration is implemented in Milestone 1. Never commit secrets (JWT signing keys, database credentials, or API keys) to `appsettings.json`.
 
 ## Implementation Roadmap
 
 Aligned with **Section 22** of the [SRS & SDD](./appointment_booking_srs_sdd.md):
 
-- [ ] **Milestone 1 — Foundation** *(In Progress: initial `AppointmentBooking.API` & Swagger configured; Clean Architecture solution, PostgreSQL, EF Core, migrations, and health checks pending)*
+- [ ] **Milestone 1 — Foundation** *(In Progress: `AppointmentBooking.API` project structure, Swagger/OpenAPI, `Users` model, and `AuthServices` scaffolding started; `DapperContext`, database setup, and health checks pending)*
 - [ ] **Milestone 2 — Authentication** *(Identity, registration, login, JWT access tokens, refresh-token rotation, logout, password reset, email verification)*
 - [ ] **Milestone 3 — Authorization & Profiles** *(Admin/Provider/Customer roles, profile management, policy & resource-based authorization)*
 - [ ] **Milestone 4 — Services & Provider Schedules** *(Provider profiles, categories, services, weekly availability, blocked times, pagination/filtering)*
