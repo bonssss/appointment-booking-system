@@ -1,0 +1,265 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using AppointmentBooking.API.Context;
+using AppointmentBooking.API.DTOS.Auth;
+using AppointmentBooking.API.Models;
+using Dapper;
+using Microsoft.IdentityModel.Tokens;
+
+namespace AppointmentBooking.API.Services.AuthServices
+{
+    public class Authservices : IAuthServices
+    {
+        private readonly DapperContext _context;
+        private readonly IConfiguration _configuration;
+
+        public Authservices(DapperContext context, IConfiguration configuration)
+        {
+            _context = context;
+            _configuration = configuration;
+        }
+
+        public async Task<(RegisterResponse? Response, string? Error, int StatusCode)> RegisterAsync(RegisterRequest request)
+        {
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            using var connection = _context.CreateConnection();
+
+            const string existsSql = "SELECT 1 FROM users WHERE LOWER(email) = @Email LIMIT 1;";
+            var exists = await connection.ExecuteScalarAsync<int?>(existsSql, new { Email = normalizedEmail });
+            if (exists.HasValue)
+            {
+                return (null, "An account with this email already exists.", StatusCodes.Status409Conflict);
+            }
+
+            var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+            var now = DateTime.UtcNow;
+
+            const string insertSql = """
+                INSERT INTO users (name, email, password, role, is_active, created_at_utc, updated_at_utc)
+                VALUES (@Name, @Email, @Password, 'Customer', TRUE, @Now, @Now)
+                RETURNING id, name, email, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
+                """;
+
+            var user = await connection.QuerySingleAsync<Users>(insertSql, new
+            {
+                Name = request.Name.Trim(),
+                Email = normalizedEmail,
+                Password = passwordHash,
+                Now = now
+            });
+
+            var registerResponse = new RegisterResponse
+            {
+                Message = "User registered successfully.",
+                User = MapToUserDto(user)
+            };
+
+            return (registerResponse, null, StatusCodes.Status201Created);
+        }
+
+        public async Task<(AuthResponse? Response, string? Error, int StatusCode)> LoginAsync(LoginRequest request)
+        {
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            using var connection = _context.CreateConnection();
+
+            const string sql = """
+                SELECT id, name, email, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
+                FROM users
+                WHERE LOWER(email) = @Email
+                LIMIT 1;
+                """;
+
+            var user = await connection.QueryFirstOrDefaultAsync<Users>(sql, new { Email = normalizedEmail });
+            if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.Password))
+            {
+                return (null, "Invalid email or password.", StatusCodes.Status401Unauthorized);
+            }
+
+            if (!user.IsActive)
+            {
+                return (null, "This account is deactivated.", StatusCodes.Status403Forbidden);
+            }
+
+            var authResponse = await IssueTokensAsync(connection, user);
+            return (authResponse, null, StatusCodes.Status200OK);
+        }
+
+        public async Task<(AuthResponse? Response, string? Error, int StatusCode)> RefreshAsync(string refreshToken)
+        {
+            var tokenHash = HashToken(refreshToken);
+            using var connection = _context.CreateConnection();
+
+            const string tokenSql = """
+                SELECT id, user_id AS UserId, expires_at_utc AS ExpiresAtUtc, revoked_at_utc AS RevokedAtUtc
+                FROM refresh_tokens
+                WHERE token_hash = @TokenHash
+                LIMIT 1;
+                """;
+
+            var existing = await connection.QueryFirstOrDefaultAsync<RefreshTokenRecord>(tokenSql, new { TokenHash = tokenHash });
+            if (existing is null || existing.RevokedAtUtc.HasValue || existing.ExpiresAtUtc <= DateTime.UtcNow)
+            {
+                return (null, "Invalid or expired refresh token.", StatusCodes.Status401Unauthorized);
+            }
+
+            const string userSql = """
+                SELECT id, name, email, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
+                FROM users
+                WHERE id = @UserId
+                LIMIT 1;
+                """;
+
+            var user = await connection.QueryFirstOrDefaultAsync<Users>(userSql, new { existing.UserId });
+            if (user is null || !user.IsActive)
+            {
+                return (null, "User account is unavailable.", StatusCodes.Status401Unauthorized);
+            }
+
+            var (newRawRefresh, newTokenId) = await CreateRefreshTokenAsync(connection, user.Id);
+
+            const string revokeSql = """
+                UPDATE refresh_tokens
+                SET revoked_at_utc = @Now, replaced_by_token_id = @ReplacedByTokenId
+                WHERE id = @Id;
+                """;
+
+            await connection.ExecuteAsync(revokeSql, new
+            {
+                Now = DateTime.UtcNow,
+                ReplacedByTokenId = newTokenId,
+                existing.Id
+            });
+
+            var (accessToken, expiresAtUtc) = GenerateJwtToken(user);
+            return (BuildAuthResponse(user, accessToken, newRawRefresh, expiresAtUtc), null, StatusCodes.Status200OK);
+        }
+
+        public async Task<bool> LogoutAsync(string refreshToken)
+        {
+            var tokenHash = HashToken(refreshToken);
+            using var connection = _context.CreateConnection();
+
+            const string sql = """
+                UPDATE refresh_tokens
+                SET revoked_at_utc = @Now
+                WHERE token_hash = @TokenHash AND revoked_at_utc IS NULL;
+                """;
+
+            var affected = await connection.ExecuteAsync(sql, new { Now = DateTime.UtcNow, TokenHash = tokenHash });
+            return affected > 0;
+        }
+
+        public async Task<UserDto?> GetCurrentUserAsync(int userId)
+        {
+            using var connection = _context.CreateConnection();
+
+            const string sql = """
+                SELECT id, name, email, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
+                FROM users
+                WHERE id = @UserId
+                LIMIT 1;
+                """;
+
+            return await connection.QueryFirstOrDefaultAsync<UserDto>(sql, new { UserId = userId });
+        }
+
+        private async Task<AuthResponse> IssueTokensAsync(System.Data.IDbConnection connection, Users user)
+        {
+            var (accessToken, expiresAtUtc) = GenerateJwtToken(user);
+            var (rawRefreshToken, _) = await CreateRefreshTokenAsync(connection, user.Id);
+            return BuildAuthResponse(user, accessToken, rawRefreshToken, expiresAtUtc);
+        }
+
+        private async Task<(string RawToken, int TokenId)> CreateRefreshTokenAsync(System.Data.IDbConnection connection, int userId)
+        {
+            var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+            var tokenHash = HashToken(rawToken);
+            var refreshDays = _configuration.GetValue<int?>("Jwt:RefreshTokenDays") ?? 7;
+
+            const string sql = """
+                INSERT INTO refresh_tokens (user_id, token_hash, expires_at_utc, created_at_utc)
+                VALUES (@UserId, @TokenHash, @ExpiresAtUtc, @Now)
+                RETURNING id;
+                """;
+
+            var tokenId = await connection.ExecuteScalarAsync<int>(sql, new
+            {
+                UserId = userId,
+                TokenHash = tokenHash,
+                ExpiresAtUtc = DateTime.UtcNow.AddDays(refreshDays),
+                Now = DateTime.UtcNow
+            });
+
+            return (rawToken, tokenId);
+        }
+
+        private (string Token, DateTime ExpiresAtUtc) GenerateJwtToken(Users user)
+        {
+            var jwtKey = _configuration["Jwt:Key"]
+                ?? throw new InvalidOperationException("Jwt:Key is not configured.");
+            var issuer = _configuration["Jwt:Issuer"] ?? "AppointmentBooking.API";
+            var audience = _configuration["Jwt:Audience"] ?? "AppointmentBooking.Client";
+            var accessMinutes = _configuration.GetValue<int?>("Jwt:AccessTokenMinutes") ?? 15;
+
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
+            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+            var expiresAtUtc = DateTime.UtcNow.AddMinutes(accessMinutes);
+
+            var claims = new[]
+            {
+                new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+                new Claim(JwtRegisteredClaimNames.Email, user.Email),
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim(ClaimTypes.Name, user.Name),
+                new Claim(ClaimTypes.Role, user.Role),
+                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            };
+
+            var token = new JwtSecurityToken(
+                issuer: issuer,
+                audience: audience,
+                claims: claims,
+                expires: expiresAtUtc,
+                signingCredentials: credentials);
+
+            return (new JwtSecurityTokenHandler().WriteToken(token), expiresAtUtc);
+        }
+
+        private static string HashToken(string rawToken)
+        {
+            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+            return Convert.ToHexString(bytes);
+        }
+
+        private static AuthResponse BuildAuthResponse(Users user, string accessToken, string refreshToken, DateTime expiresAtUtc)
+        {
+            return new AuthResponse
+            {
+                AccessToken = accessToken,
+                RefreshToken = refreshToken,
+                ExpiresAtUtc = expiresAtUtc,
+                User = MapToUserDto(user)
+            };
+        }
+
+        private static UserDto MapToUserDto(Users user) => new()
+        {
+            Id = user.Id,
+            Name = user.Name,
+            Email = user.Email,
+            Role = user.Role,
+            IsActive = user.IsActive,
+            CreatedAtUtc = user.CreatedAtUtc
+        };
+
+        private sealed class RefreshTokenRecord
+        {
+            public int Id { get; set; }
+            public int UserId { get; set; }
+            public DateTime ExpiresAtUtc { get; set; }
+            public DateTime? RevokedAtUtc { get; set; }
+        }
+    }
+}

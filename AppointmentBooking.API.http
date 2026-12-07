@@ -1,6 +1,48 @@
-@AppointmentBooking.API_HostAddress = http://localhost:5036
+@HostAddress = http://localhost:5036
 
-GET {{AppointmentBooking.API_HostAddress}}/weatherforecast/
+### Health check
+GET {{HostAddress}}/health
 Accept: application/json
 
-###
+### Register a new customer
+POST {{HostAddress}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test User",
+  "email": "testuser@example.com",
+  "password": "Password123!"
+}
+
+### Login
+# @name login
+POST {{HostAddress}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "testuser@example.com",
+  "password": "Password123!"
+}
+
+### Get current user profile (paste accessToken from login/register)
+@accessToken = {{login.response.body.accessToken}}
+GET {{HostAddress}}/api/v1/users/me
+Authorization: Bearer {{accessToken}}
+
+### Refresh access token (paste refreshToken from login/register)
+@refreshToken = {{login.response.body.refreshToken}}
+POST {{HostAddress}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Logout (revoke refresh token)
+POST {{HostAddress}}/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
