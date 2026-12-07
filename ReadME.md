@@ -163,6 +163,13 @@ git clone https://github.com/bonssss/appointment-booking-system.git
 cd appointment-booking-system
 ```
 
+Configure local development secrets using .NET User Secrets (never commit credentials or JWT keys to `appsettings.json` or `appsettings.Development.json`):
+
+```bash
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=appointment_booking;Username=postgres;Password=YOUR_PASSWORD"
+dotnet user-secrets set "Jwt:Key" "YOUR_LOCAL_DEV_JWT_SIGNING_KEY_AT_LEAST_32_CHARS"
+```
+
 Restore, build, and run the current API project:
 
 ```bash
