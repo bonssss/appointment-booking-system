@@ -1,6 +1,9 @@
 using System.Text;
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.Services.AuthServices;
+using AppointmentBooking.API.Services.AvailabilityServices;
+using AppointmentBooking.API.Services.CatalogServices;
+using AppointmentBooking.API.Services.ProviderServices;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -12,6 +15,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddSingleton<DapperContext>();
 builder.Services.AddScoped<IAuthServices, Authservices>();
+builder.Services.AddScoped<IProviderService, ProviderService>();
+builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
+builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
 builder.Services.AddHealthChecks();
 
 var jwtKey = builder.Configuration["Jwt:Key"];
