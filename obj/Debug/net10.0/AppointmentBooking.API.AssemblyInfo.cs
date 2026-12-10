@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AppointmentBooking.API")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8883b50ba4a8adce69dcff14612d52aed9eb30c4")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+2554c632c3150a0488bbf4d57cab11c2d845032e")]
 [assembly: System.Reflection.AssemblyProductAttribute("AppointmentBooking.API")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AppointmentBooking.API")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

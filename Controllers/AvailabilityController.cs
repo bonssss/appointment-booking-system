@@ -1,5 +1,7 @@
+using AppointmentBooking.API.DTOS.Appointments;
 using AppointmentBooking.API.DTOS.Availability;
 using AppointmentBooking.API.Extensions;
+using AppointmentBooking.API.Services.AppointmentServices;
 using AppointmentBooking.API.Services.AvailabilityServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,10 +13,22 @@ namespace AppointmentBooking.API.Controllers
     public class AvailabilityController : ControllerBase
     {
         private readonly IAvailabilityService _availabilityService;
+        private readonly IAppointmentService _appointmentService;
 
-        public AvailabilityController(IAvailabilityService availabilityService)
+        public AvailabilityController(IAvailabilityService availabilityService, IAppointmentService appointmentService)
         {
             _availabilityService = availabilityService;
+            _appointmentService = appointmentService;
+        }
+
+        [HttpGet("providers/{id:int}/available-slots")]
+        [AllowAnonymous]
+        [ProducesResponseType(typeof(AvailableSlotsResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetAvailableSlots(int id, [FromQuery] int serviceId, [FromQuery] DateOnly date)
+        {
+            var (slots, error, statusCode) = await _appointmentService.GetAvailableSlotsAsync(id, serviceId, date);
+            return slots is null ? Problem(detail: error, statusCode: statusCode) : Ok(slots);
         }
 
         [HttpGet("providers/{id:int}/availability")]
