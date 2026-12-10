@@ -24,6 +24,16 @@ namespace AppointmentBooking.API.Services.AuthServices
         public async Task<(RegisterResponse? Response, string? Error, int StatusCode)> RegisterAsync(RegisterRequest request)
         {
             var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            var requestedRole = (request.Role ?? "Customer").Trim();
+            var allowedRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Customer", "Provider" };
+            if (!allowedRoles.Contains(requestedRole))
+            {
+                return (null, "Role must be either 'Customer' or 'Provider'.", StatusCodes.Status400BadRequest);
+            }
+
+            // Normalize to canonical casing.
+            var role = allowedRoles.First(r => r.Equals(requestedRole, StringComparison.OrdinalIgnoreCase));
+
             using var connection = _context.CreateConnection();
 
             const string existsSql = "SELECT 1 FROM users WHERE LOWER(email) = @Email LIMIT 1;";
@@ -38,7 +48,7 @@ namespace AppointmentBooking.API.Services.AuthServices
 
             const string insertSql = """
                 INSERT INTO users (name, email, password, role, is_active, created_at_utc, updated_at_utc)
-                VALUES (@Name, @Email, @Password, 'Customer', TRUE, @Now, @Now)
+                VALUES (@Name, @Email, @Password, @Role, TRUE, @Now, @Now)
                 RETURNING id, name, email, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 
@@ -47,6 +57,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                 Name = request.Name.Trim(),
                 Email = normalizedEmail,
                 Password = passwordHash,
+                Role = role,
                 Now = now
             });
 

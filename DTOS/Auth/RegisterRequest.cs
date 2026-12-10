@@ -17,5 +17,8 @@ namespace AppointmentBooking.API.DTOS.Auth
         [MinLength(8)]
         [MaxLength(128)]
         public string Password { get; set; } = string.Empty;
+
+        [RegularExpression("^(?i)(Customer|Provider)$", ErrorMessage = "Role must be either 'Customer' or 'Provider'.")]
+        public string Role { get; set; } = "Customer";
     }
 }
