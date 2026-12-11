@@ -3,6 +3,7 @@ using AppointmentBooking.API.Context;
 using AppointmentBooking.API.DTOS.Appointments;
 using AppointmentBooking.API.DTOS.Common;
 using AppointmentBooking.API.Models;
+using AppointmentBooking.API.Services.NotificationServices;
 using Dapper;
 using Npgsql;
 
@@ -11,10 +12,12 @@ namespace AppointmentBooking.API.Services.AppointmentServices
     public class AppointmentService : IAppointmentService
     {
         private readonly DapperContext _context;
+        private readonly INotificationService _notificationService;
 
-        public AppointmentService(DapperContext context)
+        public AppointmentService(DapperContext context, INotificationService notificationService)
         {
             _context = context;
+            _notificationService = notificationService;
         }
 
         public async Task<(AvailableSlotsResponse? Slots, string? Error, int StatusCode)> GetAvailableSlotsAsync(int providerId, int serviceId, DateOnly date)
@@ -226,6 +229,13 @@ namespace AppointmentBooking.API.Services.AppointmentServices
 
                 transaction.Commit();
 
+                await _notificationService.CreateNotificationAsync(
+                    svc.ProviderUserId,
+                    "AppointmentCreated",
+                    "New appointment request",
+                    $"New booking {publicRef} for {svc.Name} at {startAtUtc:u}.",
+                    appointmentId);
+
                 var dto = await FetchAppointmentDtoAsync(connection, appointmentId, includeHistory: true);
                 return (dto, null, StatusCodes.Status201Created);
             }
@@ -372,6 +382,14 @@ namespace AppointmentBooking.API.Services.AppointmentServices
 
                 transaction.Commit();
 
+                var recipientUserId = existing.CustomerUserId == userId ? existing.ProviderUserId : existing.CustomerUserId;
+                await _notificationService.CreateNotificationAsync(
+                    recipientUserId,
+                    "AppointmentRescheduled",
+                    "Appointment rescheduled",
+                    $"Appointment {existing.PublicReference} was rescheduled to {newStartUtc:u} ({publicRef}).",
+                    newAppointmentId);
+
                 var dto = await FetchAppointmentDtoAsync(connection, newAppointmentId, includeHistory: true);
                 return (dto, null, StatusCodes.Status200OK);
             }
@@ -425,6 +443,14 @@ namespace AppointmentBooking.API.Services.AppointmentServices
 
             await InsertHistoryAsync(connection, transaction, id, owner.Status, newStatus, userId, reason?.Trim());
             transaction.Commit();
+
+            var recipientUserId = owner.CustomerUserId == userId ? owner.ProviderUserId : owner.CustomerUserId;
+            await _notificationService.CreateNotificationAsync(
+                recipientUserId,
+                $"Appointment{newStatus}",
+                $"Appointment {newStatus}",
+                $"Appointment {owner.PublicReference} status changed to {newStatus}.",
+                id);
 
             var dto = await FetchAppointmentDtoAsync(connection, id, includeHistory: true);
             return (dto, null, StatusCodes.Status200OK);
