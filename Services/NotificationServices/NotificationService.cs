@@ -1,6 +1,7 @@
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.DTOS.Common;
 using AppointmentBooking.API.DTOS.Notifications;
+using AppointmentBooking.API.Services.EmailServices;
 using Dapper;
 
 namespace AppointmentBooking.API.Services.NotificationServices
@@ -8,10 +9,12 @@ namespace AppointmentBooking.API.Services.NotificationServices
     public class NotificationService : INotificationService
     {
         private readonly DapperContext _context;
+        private readonly IEmailService _emailService;
 
-        public NotificationService(DapperContext context)
+        public NotificationService(DapperContext context, IEmailService emailService)
         {
             _context = context;
+            _emailService = emailService;
         }
 
         public async Task CreateNotificationAsync(int userId, string type, string title, string message, int? relatedEntityId = null)
@@ -31,6 +34,15 @@ namespace AppointmentBooking.API.Services.NotificationServices
                 RelatedEntityId = relatedEntityId,
                 Now = DateTime.UtcNow
             });
+
+            var recipientEmail = await connection.ExecuteScalarAsync<string?>(
+                "SELECT email FROM users WHERE id = @UserId LIMIT 1;",
+                new { UserId = userId });
+
+            if (!string.IsNullOrWhiteSpace(recipientEmail))
+            {
+                await _emailService.SendEmailAsync(recipientEmail, title, message);
+            }
         }
 
         public async Task<PagedResponse<NotificationDto>> GetMyNotificationsAsync(int userId, bool unreadOnly, int page, int pageSize)

@@ -1,11 +1,12 @@
 {
   "version": 2,
-  "dgSpecHash": "Ti6CfcgUfZQ=",
+  "dgSpecHash": "Cnof0QB/D+c=",
   "success": true,
   "projectFilePath": "/home/bonsa/Music/projects/appointment-setter/AppointmentBooking.API/AppointmentBooking.API.csproj",
   "expectedPackageFiles": [
     "/home/bonsa/.nuget/packages/bcrypt.net-next/4.2.0/bcrypt.net-next.4.2.0.nupkg.sha512",
     "/home/bonsa/.nuget/packages/dapper/2.1.100/dapper.2.1.100.nupkg.sha512",
+    "/home/bonsa/.nuget/packages/mailkit/5.1.0/mailkit.5.1.0.nupkg.sha512",
     "/home/bonsa/.nuget/packages/microsoft.aspnetcore.authentication.jwtbearer/10.0.0/microsoft.aspnetcore.authentication.jwtbearer.10.0.0.nupkg.sha512",
     "/home/bonsa/.nuget/packages/microsoft.extensions.apidescription.server/10.0.0/microsoft.extensions.apidescription.server.10.0.0.nupkg.sha512",
     "/home/bonsa/.nuget/packages/microsoft.extensions.dependencyinjection.abstractions/11.0.0/microsoft.extensions.dependencyinjection.abstractions.11.0.0.nupkg.sha512",
@@ -17,6 +18,7 @@
     "/home/bonsa/.nuget/packages/microsoft.identitymodel.protocols.openidconnect/8.0.1/microsoft.identitymodel.protocols.openidconnect.8.0.1.nupkg.sha512",
     "/home/bonsa/.nuget/packages/microsoft.identitymodel.tokens/8.0.1/microsoft.identitymodel.tokens.8.0.1.nupkg.sha512",
     "/home/bonsa/.nuget/packages/microsoft.openapi/3.11.0/microsoft.openapi.3.11.0.nupkg.sha512",
+    "/home/bonsa/.nuget/packages/mimekit.core/5.1.0/mimekit.core.5.1.0.nupkg.sha512",
     "/home/bonsa/.nuget/packages/npgsql/11.0.0/npgsql.11.0.0.nupkg.sha512",
     "/home/bonsa/.nuget/packages/swashbuckle.aspnetcore/11.0.0/swashbuckle.aspnetcore.11.0.0.nupkg.sha512",
     "/home/bonsa/.nuget/packages/swashbuckle.aspnetcore.swagger/11.0.0/swashbuckle.aspnetcore.swagger.11.0.0.nupkg.sha512",
