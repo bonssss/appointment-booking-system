@@ -53,6 +53,10 @@
               "target": "Package",
               "version": "[2.1.100, )"
             },
+            "MailKit": {
+              "target": "Package",
+              "version": "[5.1.0, )"
+            },
             "Microsoft.AspNetCore.Authentication.JwtBearer": {
               "target": "Package",
               "version": "[10.0.0, )"

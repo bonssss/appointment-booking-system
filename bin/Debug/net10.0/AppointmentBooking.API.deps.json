@@ -10,6 +10,7 @@
         "dependencies": {
           "BCrypt.Net-Next": "4.2.0",
           "Dapper": "2.1.100",
+          "MailKit": "5.1.0",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "10.0.0",
           "Npgsql": "11.0.0",
           "Swashbuckle.AspNetCore": "11.0.0"
@@ -31,6 +32,17 @@
           "lib/net10.0/Dapper.dll": {
             "assemblyVersion": "2.0.0.0",
             "fileVersion": "2.1.100.6272"
+          }
+        }
+      },
+      "MailKit/5.1.0": {
+        "dependencies": {
+          "MimeKit.Core": "5.1.0"
+        },
+        "runtime": {
+          "lib/net10.0/MailKit.dll": {
+            "assemblyVersion": "5.1.0.0",
+            "fileVersion": "5.1.0.0"
           }
         }
       },
@@ -137,6 +149,14 @@
           }
         }
       },
+      "MimeKit.Core/5.1.0": {
+        "runtime": {
+          "lib/net10.0/MimeKit.Core.dll": {
+            "assemblyVersion": "5.1.0.0",
+            "fileVersion": "5.1.0.0"
+          }
+        }
+      },
       "Npgsql/11.0.0": {
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
@@ -228,6 +248,13 @@
       "path": "dapper/2.1.100",
       "hashPath": "dapper.2.1.100.nupkg.sha512"
     },
+    "MailKit/5.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-EVNa5o5IB4LPKwmPnLHxyxpjtNHth4vgFrVhS5O9CWLvgB7+ueDToN71isgapOfqQO8GOBYiaHzjcPLO6S6eTw==",
+      "path": "mailkit/5.1.0",
+      "hashPath": "mailkit.5.1.0.nupkg.sha512"
+    },
     "Microsoft.AspNetCore.Authentication.JwtBearer/10.0.0": {
       "type": "package",
       "serviceable": true,
@@ -297,6 +324,13 @@
       "sha512": "sha512-kvQz+mL/fnDw2VaE8zMyQhbMv7FmOYUydIhCVNKxQdrLu9XiMT/07DHwJ5YkRO2uzcxTFvMAKFKKywxoyLKHcA==",
       "path": "microsoft.openapi/3.11.0",
       "hashPath": "microsoft.openapi.3.11.0.nupkg.sha512"
+    },
+    "MimeKit.Core/5.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-iL8Sf6xj6+0Zs0HiBHWhmmjufTKuthcn3HLj9PNLBOT7GjO7HKPAPuPk30EzakNYi0g1sCLSU36l2AT79V7hQg==",
+      "path": "mimekit.core/5.1.0",
+      "hashPath": "mimekit.core.5.1.0.nupkg.sha512"
     },
     "Npgsql/11.0.0": {
       "type": "package",

@@ -48,3 +48,5 @@
 /home/bonsa/Music/projects/appointment-setter/AppointmentBooking.API/bin/Debug/net10.0/Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
 /home/bonsa/Music/projects/appointment-setter/AppointmentBooking.API/bin/Debug/net10.0/Microsoft.IdentityModel.Tokens.dll
 /home/bonsa/Music/projects/appointment-setter/AppointmentBooking.API/bin/Debug/net10.0/System.IdentityModel.Tokens.Jwt.dll
+/home/bonsa/Music/projects/appointment-setter/AppointmentBooking.API/bin/Debug/net10.0/MailKit.dll
+/home/bonsa/Music/projects/appointment-setter/AppointmentBooking.API/bin/Debug/net10.0/MimeKit.Core.dll
