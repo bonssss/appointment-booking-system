@@ -1,6 +1,7 @@
 using System.Text;
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.Middleware;
+using AppointmentBooking.API.Services.AiServices;
 using AppointmentBooking.API.Services.AppointmentServices;
 using AppointmentBooking.API.Services.AuthServices;
 using AppointmentBooking.API.Services.AvailabilityServices;
@@ -27,6 +28,8 @@ builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<IAiAssistantService, GeminiAssistantService>();
 builder.Services.AddHealthChecks();
 
 var jwtKey = builder.Configuration["Jwt:Key"];
