@@ -1,6 +1,7 @@
 using System.Text;
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.Middleware;
+using AppointmentBooking.API.Services.AdminServices;
 using AppointmentBooking.API.Services.AiServices;
 using AppointmentBooking.API.Services.AppointmentServices;
 using AppointmentBooking.API.Services.AuthServices;
@@ -37,6 +38,7 @@ builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IAiAssistantService, GeminiAssistantService>();
 builder.Services.AddHealthChecks();
@@ -110,10 +112,12 @@ app.UseMiddleware<GlobalExceptionMiddleware>();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-app.UseSwaggerUI();
+    app.UseSwaggerUI();
 }
-
-app.UseHttpsRedirection();
+else
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseCors("FrontendPolicy");
 
