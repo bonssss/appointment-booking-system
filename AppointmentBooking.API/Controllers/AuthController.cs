@@ -4,11 +4,13 @@ using AppointmentBooking.API.DTOS.Auth;
 using AppointmentBooking.API.Services.AuthServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AppointmentBooking.API.Controllers
 {
     [ApiController]
     [Route("api/v1")]
+    [EnableRateLimiting("auth")]
     public class AuthController : ControllerBase
     {
         private readonly IAuthServices _authServices;

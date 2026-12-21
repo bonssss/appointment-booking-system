@@ -54,9 +54,25 @@ appointment-setter/
 - **Confirmation-Safe AI Receptionist:** Gemini searches active services and live slots via read-only tools and never creates bookings without explicit customer confirmation.
 - **Role-Based Dashboards:** Dedicated `/provider` and `/admin` workspaces with KPI cards, sparklines, status breakdown charts, hourly schedule grid, and user/category governance.
 
+- **Rate Limiting & CI:** Built-in ASP.NET Core fixed-window rate limiting (`429 Too Many Requests`) on `/api/v1/auth/*` and `/api/v1/ai/*`, plus GitHub Actions CI and Docker Compose support.
+
 ## Getting Started
 
-### Prerequisites
+### Option A — Run Everything with Docker Compose
+
+Copy `.env.example` to `.env`, set `POSTGRES_PASSWORD` and `JWT_KEY`, then start PostgreSQL (auto-initialized with `001`–`005` SQL schemas), the API, and the Next.js frontend:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+- Frontend: `http://localhost:3000`
+- API & Swagger: `http://localhost:5036/swagger`
+
+### Option B — Run Locally Without Docker
+
+#### Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - [Node.js 20+](https://nodejs.org/) (tested on Node 24)
