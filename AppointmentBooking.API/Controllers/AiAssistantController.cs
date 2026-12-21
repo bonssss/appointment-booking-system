@@ -3,12 +3,14 @@ using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Services.AiServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AppointmentBooking.API.Controllers
 {
     [ApiController]
     [Route("api/v1/ai")]
     [Authorize]
+    [EnableRateLimiting("ai")]
     public class AiAssistantController : ControllerBase
     {
         private readonly IAiAssistantService _aiAssistantService;
