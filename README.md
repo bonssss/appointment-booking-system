@@ -1,0 +1,128 @@
+# Appointly — Appointment Booking & Management System
+
+A full-stack, role-based appointment scheduling platform built as a monorepo with an **ASP.NET Core Web API (.NET 10 + Dapper + PostgreSQL)** backend and a **Next.js 16 (React 19 + TypeScript + Tailwind CSS)** frontend.
+
+## Overview
+
+Appointly connects **Customers**, **Service Providers**, and **Platform Administrators** in one scheduling workflow:
+
+- **Customers** discover active providers and services, view real-time available slots in the provider's local time zone, book appointments without double-booking, reschedule or cancel reservations, leave verified reviews on completed appointments, and chat with a **Gemini AI Receptionist** to find matching services and open slots.
+- **Providers** manage their profile, services, recurring weekly hours, one-off blocked periods, and incoming appointment requests (`confirm`, `reject`, `complete`, `no-show`, `cancel`) from a dedicated **Provider Dashboard**.
+- **Administrators** manage platform users, assign roles (`Customer`, `Provider`, `Admin`), activate/suspend accounts, approve/suspend providers, and manage service categories from the **Admin Dashboard**.
+
+## Repository Structure
+
+```text
+appointment-setter/
+├── AppointmentBooking.API/            # .NET 10 Web API (Dapper + PostgreSQL)
+│   ├── Controllers/                   # Auth, Admin, Providers, Services, Availability, Appointments, Reviews, Notifications, AI
+│   ├── Services/                      # Business logic & Dapper data access
+│   ├── Models/                        # Domain models
+│   ├── DTOS/                          # Request/response DTOs
+│   ├── Database/                      # PostgreSQL SQL schema scripts (001–005)
+│   ├── Context/DapperContext.cs       # Npgsql connection factory
+│   ├── Middleware/                    # Global RFC 7807 ProblemDetails exception handler
+│   ├── appointment_booking_srs_sdd.md # Full SRS & SDD specification (v1.0)
+│   └── Program.cs
+├── appointment-frontend/
+│   └── frontend/                      # Next.js 16 App Router frontend
+│       ├── src/app/                   # Landing, /login, /register, /providers, /providers/[id], /appointments, /provider, /admin, /notifications, /ai-assistant
+│       ├── src/components/            # Navbar, Footer, AuthSplitLayout, DashboardShell, DashboardCharts, StatusBadge
+│       ├── src/context/AuthContext.tsx
+│       └── src/lib/api.ts             # Fetch client with automatic JWT refresh-token rotation
+├── .gitignore
+└── README.md
+```
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| **Backend** | ASP.NET Core Web API (.NET 10), C#, REST Controllers |
+| **Database & ORM** | PostgreSQL (`btree_gist` exclusion constraint), Dapper, Npgsql |
+| **Auth & Security** | JWT Bearer access tokens, SHA-256 hashed refresh-token rotation, BCrypt password hashing |
+| **Email & Alerts** | MailKit SMTP email delivery + PostgreSQL in-app notifications |
+| **AI Assistant** | Google Gemini API (`gemini-3.5-flash-lite`) with read-only tool calling & local fallback |
+| **API Docs** | OpenAPI / Swagger (`Swashbuckle.AspNetCore`) |
+| **Frontend** | Next.js 16 (Turbopack), React 19, TypeScript, Tailwind CSS v4 |
+
+## Key Features
+
+- **Conflict-Free Booking Engine:** Database-level `EXCLUDE USING gist` constraint + `pg_advisory_xact_lock` transactions prevent overlapping `Pending`/`Confirmed` bookings (`409 Conflict` on conflicts).
+- **Time-Zone-Aware Availability:** Calculates open slots from `weekly_availability`, `blocked_times`, and active appointments in the provider's `TimeZoneId`, storing all timestamps in UTC.
+- **Email & In-App Notifications:** Automatically notifies customers and providers on booking creation, confirmation, rejection, rescheduling, cancellation, and completion.
+- **Confirmation-Safe AI Receptionist:** Gemini searches active services and live slots via read-only tools and never creates bookings without explicit customer confirmation.
+- **Role-Based Dashboards:** Dedicated `/provider` and `/admin` workspaces with KPI cards, sparklines, status breakdown charts, hourly schedule grid, and user/category governance.
+
+## Getting Started
+
+### Prerequisites
+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [Node.js 20+](https://nodejs.org/) (tested on Node 24)
+- [PostgreSQL 15+](https://www.postgresql.org/download/) (or Docker)
+
+### 1. Set Up PostgreSQL & Apply Schemas
+
+Create the `appointment_booking` database and run the SQL scripts in order:
+
+```bash
+psql -U postgres -c "CREATE DATABASE appointment_booking;"
+
+cd AppointmentBooking.API
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/001_auth_schema.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/002_providers_services_schedules.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/003_appointments_schema.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/004_reviews_notifications.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/005_ai_conversations.sql
+```
+
+### 2. Configure Backend Secrets & Run the API
+
+Inside `AppointmentBooking.API/`, store secrets using `.NET User Secrets` (never commit secrets to `appsettings.json`):
+
+```bash
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=appointment_booking;Username=postgres;Password=postgres"
+dotnet user-secrets set "Jwt:Key" "replace-with-a-32-plus-character-random-signing-key"
+
+# Optional: MailKit SMTP email notifications
+dotnet user-secrets set "Smtp:Host" "smtp.gmail.com"
+dotnet user-secrets set "Smtp:Port" "465"
+dotnet user-secrets set "Smtp:EnableSsl" "true"
+dotnet user-secrets set "Smtp:Username" "your-email@gmail.com"
+dotnet user-secrets set "Smtp:FromEmail" "no-reply@example.com"
+dotnet user-secrets set "Smtp:Password" "your-app-password"
+
+# Optional: Google Gemini AI Receptionist
+dotnet user-secrets set "Gemini:ApiKey" "your-gemini-api-key"
+
+dotnet run
+```
+
+- API base URL: `http://localhost:5036`
+- Swagger UI: `http://localhost:5036/swagger`
+- Health check: `http://localhost:5036/health`
+
+### 3. Configure & Run the Frontend
+
+```bash
+cd appointment-frontend/frontend
+npm install
+echo "NEXT_PUBLIC_API_URL=http://localhost:5036" > .env.local
+npm run dev
+```
+
+Open `http://localhost:3000`.
+
+### 4. Promote Your First Admin User
+
+Public registration creates `Customer` accounts. Promote an initial `Admin` user in PostgreSQL, then use `/admin` to assign `Provider` roles and manage categories:
+
+```bash
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -c "UPDATE users SET role = 'Admin' WHERE email = 'your-email@example.com';"
+```
+
+## Documentation
+
+- [Software Requirements Specification (SRS) & Software Design Document (SDD)](./AppointmentBooking.API/appointment_booking_srs_sdd.md)
+- [Backend API Notes](./AppointmentBooking.API/ReadME.md)
