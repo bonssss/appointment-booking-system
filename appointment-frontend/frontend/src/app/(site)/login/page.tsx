@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionEpoch } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,6 +23,9 @@ export default function LoginPage() {
 
     try {
       const user = await login(email, password);
+      setEmail("");
+      setPassword("");
+      setShowPassword(false);
       if (user.role === "Admin") {
         router.push("/admin");
       } else if (user.role === "Provider") {
@@ -66,7 +69,12 @@ export default function LoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form
+          key={sessionEpoch}
+          onSubmit={handleSubmit}
+          autoComplete="off"
+          className="mt-6 space-y-4"
+        >
           <div>
             <label
               htmlFor="login-email"
@@ -76,7 +84,9 @@ export default function LoginPage() {
             </label>
             <input
               id="login-email"
+              name="email"
               type="email"
+              autoComplete="off"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -103,7 +113,9 @@ export default function LoginPage() {
             </div>
             <input
               id="login-password"
+              name="password"
               type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
