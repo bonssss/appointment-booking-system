@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
 
 export default function RegisterPage() {
-  const { register } = useAuth();
+  const { register, sessionEpoch } = useAuth();
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -25,6 +25,10 @@ export default function RegisterPage() {
 
     try {
       await register(name, email, password, role);
+      setName("");
+      setEmail("");
+      setPassword("");
+      setShowPassword(false);
       router.push("/login");
     } catch (err) {
       setError(
@@ -63,7 +67,12 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form
+          key={sessionEpoch}
+          onSubmit={handleSubmit}
+          autoComplete="off"
+          className="mt-6 space-y-4"
+        >
           <div>
             <label
               htmlFor="register-name"
@@ -73,7 +82,9 @@ export default function RegisterPage() {
             </label>
             <input
               id="register-name"
+              name="name"
               type="text"
+              autoComplete="off"
               required
               maxLength={150}
               value={name}
@@ -92,7 +103,9 @@ export default function RegisterPage() {
             </label>
             <input
               id="register-email"
+              name="email"
               type="email"
+              autoComplete="off"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -119,7 +132,9 @@ export default function RegisterPage() {
             </div>
             <input
               id="register-password"
+              name="password"
               type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
               required
               minLength={8}
               value={password}

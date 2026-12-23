@@ -31,6 +31,8 @@ interface AuthContextValue {
   ) => Promise<RegisterResponse>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Incremented on logout so auth forms can remount cleanly. */
+  sessionEpoch: number;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -38,6 +40,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
 
   const refreshUser = useCallback(async () => {
     const { accessToken } = getStoredTokens();
@@ -107,11 +110,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     clearAuthSession();
     setUser(null);
+    setSessionEpoch((epoch) => epoch + 1);
   }, []);
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, register, logout, refreshUser }}
+      value={{ user, isLoading, login, register, logout, refreshUser, sessionEpoch }}
     >
       {children}
     </AuthContext.Provider>

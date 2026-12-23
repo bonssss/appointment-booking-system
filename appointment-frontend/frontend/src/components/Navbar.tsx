@@ -22,7 +22,8 @@ export function Navbar() {
 
   const handleLogout = async () => {
     await logout();
-    router.push("/login");
+    router.replace("/login");
+    router.refresh();
   };
 
   const linkClass = (href: string) =>
