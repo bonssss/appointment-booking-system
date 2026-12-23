@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ActivityTrendChart,
+  buildDailyTrend,
   MiniSparkline,
   StatusDonutChart,
 } from "@/components/DashboardCharts";
@@ -31,9 +32,11 @@ export default function AdminPortalPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [dataLoading, setDataLoading] = useState(true);
 
   const loadAdminData = useCallback(async () => {
     if (!user || user.role !== "Admin") return;
+    setDataLoading(true);
     setError(null);
     try {
       const qs = search.trim()
@@ -60,6 +63,8 @@ export default function AdminPortalPage() {
       setError(
         err instanceof ApiError ? err.message : "Failed to load admin data."
       );
+    } finally {
+      setDataLoading(false);
     }
   }, [user, search]);
 
@@ -89,6 +94,12 @@ export default function AdminPortalPage() {
   };
 
   const handleToggleUserStatus = async (u: UserDto) => {
+    if (
+      u.isActive &&
+      !window.confirm(`Suspend ${u.email}? They will no longer be able to sign in.`)
+    ) {
+      return;
+    }
     setError(null);
     setFeedback(null);
     try {
@@ -112,6 +123,12 @@ export default function AdminPortalPage() {
   };
 
   const handleToggleProviderApproval = async (p: ProviderProfileDto) => {
+    if (
+      p.isApproved &&
+      !window.confirm(`Suspend approval for ${p.displayName}?`)
+    ) {
+      return;
+    }
     setError(null);
     setFeedback(null);
     try {
@@ -163,6 +180,13 @@ export default function AdminPortalPage() {
   };
 
   const handleDeactivateCategory = async (id: number) => {
+    if (
+      !window.confirm(
+        "Deactivate this service category? Providers can no longer publish services in it."
+      )
+    ) {
+      return;
+    }
     setError(null);
     setFeedback(null);
     try {
@@ -193,6 +217,25 @@ export default function AdminPortalPage() {
     () => users.filter((u) => u.role === "Admin").length,
     [users]
   );
+
+  // Real series: daily account registrations, provider profiles and active accounts.
+  const registrationTrend = useMemo(
+    () => buildDailyTrend(users.map((u) => u.createdAtUtc)),
+    [users]
+  );
+  const providerTrend = useMemo(
+    () => buildDailyTrend(providers.map((p) => p.createdAtUtc)),
+    [providers]
+  );
+  const activeTrend = useMemo(
+    () =>
+      buildDailyTrend(
+        users.filter((u) => u.isActive).map((u) => u.createdAtUtc)
+      ),
+    [users]
+  );
+
+  const portalLoading = authLoading || dataLoading;
 
   if (!authLoading && (!user || user.role !== "Admin")) {
     return (
@@ -239,12 +282,19 @@ export default function AdminPortalPage() {
       onSidebarCardClick={() => setActiveTab("users")}
     >
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="animate-fade-in rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
       {feedback && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-pop rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
           {feedback}
         </div>
       )}
@@ -252,34 +302,66 @@ export default function AdminPortalPage() {
       {activeTab === "overview" && (
         <div className="space-y-5">
           {/* 4 KPI Cards */}
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            {[
-              { label: "Total Users", value: users.length, icon: "👥" },
-              { label: "Providers", value: providers.length, icon: "✦" },
-              { label: "Categories", value: categories.length, icon: "▤" },
-              {
-                label: "Active Accounts",
-                value: users.filter((u) => u.isActive).length,
-                icon: "✓",
-              },
-            ].map((kpi) => (
-              <div
-                key={kpi.label}
-                className="flex items-end justify-between rounded-2xl border border-[#eee7e4] bg-white p-4 transition hover:-translate-y-0.5"
-              >
-                <div>
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#f3ecea] text-xs text-[#705a49]">
-                    {kpi.icon}
-                  </span>
-                  <p className="mt-2.5 text-2xl font-bold text-[#322214]">
-                    {kpi.value}
-                  </p>
-                  <p className="text-xs text-[#705a49]">{kpi.label}</p>
+          {portalLoading ? (
+            <div className="grid grid-cols-2 gap-4 xl:grid-cols-4" aria-label="Loading summary">
+              {[1, 2, 3, 4].map((n) => (
+                <div
+                  key={n}
+                  className="h-28 animate-pulse rounded-2xl border border-[#eee7e4] bg-white p-4"
+                >
+                  <div className="h-8 w-8 animate-pulse rounded-xl bg-[#f3ecea]" />
+                  <div className="mt-3 h-7 w-12 animate-pulse rounded bg-[#f3ecea]" />
+                  <div className="mt-2 h-3 w-20 animate-pulse rounded bg-[#f3ecea]" />
                 </div>
-                <MiniSparkline />
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+              {[
+                {
+                  label: "Total Users",
+                  value: users.length,
+                  icon: "👥",
+                  points: registrationTrend.map((point) => point.value),
+                },
+                {
+                  label: "Providers",
+                  value: providers.length,
+                  icon: "✦",
+                  points: providerTrend.map((point) => point.value),
+                },
+                {
+                  label: "Categories",
+                  value: categories.length,
+                  icon: "▤",
+                  points: [] as number[],
+                },
+                {
+                  label: "Active Accounts",
+                  value: users.filter((u) => u.isActive).length,
+                  icon: "✓",
+                  points: activeTrend.map((point) => point.value),
+                },
+              ].map((kpi, index) => (
+                <div
+                  key={kpi.label}
+                  style={{ animationDelay: `${index * 60}ms` }}
+                  className="animate-fade-up flex items-end justify-between rounded-2xl border border-[#eee7e4] bg-white p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
+                >
+                  <div>
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#f3ecea] text-xs text-[#705a49]">
+                      {kpi.icon}
+                    </span>
+                    <p className="mt-2.5 text-2xl font-bold text-[#322214]">
+                      {kpi.value}
+                    </p>
+                    <p className="text-xs text-[#705a49]">{kpi.label}</p>
+                  </div>
+                  <MiniSparkline points={kpi.points} />
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="grid gap-5 xl:grid-cols-12">
             {/* Left 8 Columns: Users Quick Table */}
@@ -297,10 +379,11 @@ export default function AdminPortalPage() {
                 </button>
               </div>
               <div className="space-y-2.5">
-                {users.slice(0, 6).map((u) => (
+                {users.slice(0, 6).map((u, index) => (
                   <div
                     key={u.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f3ecea] bg-[#fff8f5] px-4 py-2.5 text-xs"
+                    style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+                    className="animate-fade-up flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f3ecea] bg-[#fff8f5] px-4 py-2.5 text-xs"
                   >
                     <div>
                       <p className="font-semibold text-[#1e1b1a]">{u.name}</p>
@@ -308,6 +391,7 @@ export default function AdminPortalPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <select
+                        aria-label={`Role for ${u.name}`}
                         value={u.role}
                         onChange={(e) => handleRoleChange(u.id, e.target.value)}
                         className="rounded-full border border-[#d2c4bb] bg-white px-3 py-1 font-semibold text-[#322214]"
@@ -319,7 +403,12 @@ export default function AdminPortalPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleUserStatus(u)}
-                        className={`rounded-full px-3 py-1 font-semibold ${
+                        aria-label={
+                          u.isActive
+                            ? `Suspend ${u.email}`
+                            : `Activate ${u.email}`
+                        }
+                        className={`rounded-full px-3 py-1 font-semibold transition hover:shadow-sm ${
                           u.isActive
                             ? "bg-emerald-50 text-emerald-800"
                             : "bg-red-50 text-red-700"
@@ -340,10 +429,11 @@ export default function AdminPortalPage() {
                   Provider Approvals
                 </h3>
                 <div className="mt-3 space-y-2">
-                  {providers.slice(0, 4).map((p) => (
+                  {providers.slice(0, 4).map((p, index) => (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between rounded-xl bg-[#fcf8f5] px-3 py-2 text-xs"
+                      style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+                      className="animate-fade-up flex items-center justify-between rounded-xl bg-[#fcf8f5] px-3 py-2 text-xs"
                     >
                       <span className="font-semibold text-[#1e1b1a]">
                         {p.displayName}
@@ -351,7 +441,12 @@ export default function AdminPortalPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleProviderApproval(p)}
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        aria-label={
+                          p.isApproved
+                            ? `Suspend approval for ${p.displayName}`
+                            : `Approve ${p.displayName}`
+                        }
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition hover:shadow-sm ${
                           p.isApproved
                             ? "bg-[#eadfd5] text-[#322214]"
                             : "bg-amber-100 text-amber-800"
@@ -372,11 +467,21 @@ export default function AdminPortalPage() {
                   Platform Roles
                 </h3>
                 <StatusDonutChart
-                  confirmed={customerUsers}
-                  pending={providerUsers}
-                  completed={adminUsers}
+                  data={[
+                    {
+                      label: "Customers",
+                      value: customerUsers,
+                      color: "#8b6f56",
+                    },
+                    {
+                      label: "Providers",
+                      value: providerUsers,
+                      color: "#dec1ac",
+                    },
+                    { label: "Admins", value: adminUsers, color: "#322214" },
+                  ]}
                 />
-                <ActivityTrendChart />
+                <ActivityTrendChart data={registrationTrend} />
               </div>
             </div>
           </div>
@@ -388,10 +493,11 @@ export default function AdminPortalPage() {
           <h2 className="text-lg font-semibold text-[#322214]">
             All Users &amp; Roles
           </h2>
-          {users.map((u) => (
+          {users.map((u, index) => (
             <div
               key={u.id}
-              className="flex flex-col justify-between gap-3 rounded-2xl border border-[#eee7e4] bg-[#fff8f5] p-4 sm:flex-row sm:items-center"
+              style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+              className="animate-fade-up flex flex-col justify-between gap-3 rounded-2xl border border-[#eee7e4] bg-[#fff8f5] p-4 transition-all duration-300 hover:shadow-lg sm:flex-row sm:items-center"
             >
               <div>
                 <p className="font-semibold text-[#1e1b1a]">
@@ -406,6 +512,7 @@ export default function AdminPortalPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
+                  aria-label={`Role for ${u.name}`}
                   value={u.role}
                   onChange={(e) => handleRoleChange(u.id, e.target.value)}
                   className="rounded-full border border-[#d2c4bb] bg-white px-3 py-1.5 text-xs font-semibold text-[#322214]"
@@ -417,7 +524,8 @@ export default function AdminPortalPage() {
                 <button
                   type="button"
                   onClick={() => handleToggleUserStatus(u)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                  aria-label={u.isActive ? `Suspend ${u.email}` : `Activate ${u.email}`}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-lg ${
                     u.isActive
                       ? "border border-red-200 bg-red-50 text-red-700"
                       : "bg-[#322214] text-white"
@@ -436,10 +544,11 @@ export default function AdminPortalPage() {
           <h2 className="text-lg font-semibold text-[#322214]">
             Provider Approvals
           </h2>
-          {providers.map((p) => (
+          {providers.map((p, index) => (
             <div
               key={p.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-[#eee7e4] bg-[#fff8f5] p-4"
+              style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+              className="animate-fade-up flex items-center justify-between gap-3 rounded-2xl border border-[#eee7e4] bg-[#fff8f5] p-4 transition-all duration-300 hover:shadow-lg"
             >
               <div>
                 <p className="font-semibold text-[#1e1b1a]">{p.displayName}</p>
@@ -448,7 +557,12 @@ export default function AdminPortalPage() {
               <button
                 type="button"
                 onClick={() => handleToggleProviderApproval(p)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                aria-label={
+                  p.isApproved
+                    ? `Suspend approval for ${p.displayName}`
+                    : `Approve ${p.displayName}`
+                }
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-lg ${
                   p.isApproved
                     ? "border border-amber-300 bg-amber-50 text-amber-800"
                     : "bg-[#322214] text-white"
@@ -469,12 +583,14 @@ export default function AdminPortalPage() {
           <form onSubmit={handleCreateCategory} className="grid gap-3 sm:grid-cols-3">
             <input
               required
+              aria-label="Category name"
               value={catName}
               onChange={(e) => setCatName(e.target.value)}
               placeholder="Category Name"
               className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
             />
             <input
+              aria-label="Category description (optional)"
               value={catDesc}
               onChange={(e) => setCatDesc(e.target.value)}
               placeholder="Description (optional)"
@@ -489,10 +605,11 @@ export default function AdminPortalPage() {
           </form>
 
           <div className="space-y-2">
-            {categories.map((c) => (
+            {categories.map((c, index) => (
               <div
                 key={c.id}
-                className="flex items-center justify-between rounded-xl bg-[#fff8f5] px-4 py-2.5 text-xs"
+                style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+                className="animate-fade-up flex items-center justify-between rounded-xl bg-[#fff8f5] px-4 py-2.5 text-xs"
               >
                 <span className="font-semibold text-[#1e1b1a]">
                   {c.name}{" "}
@@ -504,7 +621,8 @@ export default function AdminPortalPage() {
                   <button
                     type="button"
                     onClick={() => handleDeactivateCategory(c.id)}
-                    className="font-semibold text-red-700 hover:underline"
+                    aria-label={`Deactivate ${c.name}`}
+                    className="font-semibold text-red-700 transition hover:underline hover:text-red-900"
                   >
                     Deactivate
                   </button>

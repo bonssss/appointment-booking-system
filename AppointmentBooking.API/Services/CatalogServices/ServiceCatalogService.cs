@@ -230,6 +230,15 @@ namespace AppointmentBooking.API.Services.CatalogServices
                 return (null, "You do not have permission to update this service.", StatusCodes.Status403Forbidden);
             }
 
+            var categoryActive = await connection.ExecuteScalarAsync<bool?>(
+                "SELECT is_active FROM service_categories WHERE id = @CategoryId LIMIT 1;",
+                new { CategoryId = request.ServiceCategoryId });
+
+            if (categoryActive != true)
+            {
+                return (null, "Selected service category does not exist or is inactive.", StatusCodes.Status400BadRequest);
+            }
+
             const string updateSql = """
                 UPDATE services
                 SET service_category_id = @ServiceCategoryId,

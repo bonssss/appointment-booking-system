@@ -27,6 +27,21 @@ namespace AppointmentBooking.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("me")]
+        [Authorize(Roles = "Provider,Admin")]
+        [ProducesResponseType(typeof(ProviderProfileDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetMyProfile()
+        {
+            if (!User.TryGetUserId(out var userId))
+            {
+                return Unauthorized();
+            }
+
+            var profile = await _providerService.GetMyProfileAsync(userId);
+            return profile is null ? NotFound() : Ok(profile);
+        }
+
         [HttpGet("{id:int}")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(ProviderProfileDto), StatusCodes.Status200OK)]

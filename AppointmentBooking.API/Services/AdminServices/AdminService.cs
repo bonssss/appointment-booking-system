@@ -46,7 +46,7 @@ namespace AppointmentBooking.API.Services.AdminServices
             });
 
             var dataSql = $"""
-                SELECT id, name, email, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
+                SELECT id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
                 {whereClause}
                 ORDER BY created_at_utc DESC
                 LIMIT @PageSize OFFSET @Offset;
@@ -84,7 +84,7 @@ namespace AppointmentBooking.API.Services.AdminServices
                 UPDATE users
                 SET role = @Role, updated_at_utc = @Now
                 WHERE id = @Id
-                RETURNING id, name, email, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
+                RETURNING id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
                 """;
 
             var updated = await connection.QueryFirstOrDefaultAsync<UserDto>(sql, new
@@ -106,7 +106,7 @@ namespace AppointmentBooking.API.Services.AdminServices
                 UPDATE users
                 SET is_active = @IsActive, updated_at_utc = @Now
                 WHERE id = @Id
-                RETURNING id, name, email, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
+                RETURNING id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
                 """;
 
             var updated = await connection.QueryFirstOrDefaultAsync<UserDto>(sql, new

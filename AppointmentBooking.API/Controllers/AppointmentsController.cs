@@ -169,7 +169,7 @@ namespace AppointmentBooking.API.Controllers
         }
 
         [HttpPost("appointments/{id:int}/reschedule")]
-        [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -182,7 +182,9 @@ namespace AppointmentBooking.API.Controllers
             }
 
             var (appointment, error, statusCode) = await _appointmentService.RescheduleAsync(userId, User.IsAdmin(), id, request);
-            return appointment is null ? Problem(detail: error, statusCode: statusCode) : Ok(appointment);
+            return appointment is null
+                ? Problem(detail: error, statusCode: statusCode)
+                : CreatedAtAction(nameof(GetAppointmentById), new { id = appointment.Id }, appointment);
         }
     }
 }

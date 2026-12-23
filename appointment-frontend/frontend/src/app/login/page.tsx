@@ -58,17 +58,24 @@ export default function LoginPage() {
         </p>
 
         {error && (
-          <div className="mt-4 animate-fade-up rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div
+            role="alert"
+            className="mt-4 animate-fade-up rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]">
+            <label
+              htmlFor="login-email"
+              className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+            >
               Email
             </label>
             <input
+              id="login-email"
               type="email"
               required
               value={email}
@@ -80,7 +87,10 @@ export default function LoginPage() {
 
           <div>
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]">
+              <label
+                htmlFor="login-password"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+              >
                 Password
               </label>
               <button
@@ -92,6 +102,7 @@ export default function LoginPage() {
               </button>
             </div>
             <input
+              id="login-password"
               type={showPassword ? "text" : "password"}
               required
               value={password}

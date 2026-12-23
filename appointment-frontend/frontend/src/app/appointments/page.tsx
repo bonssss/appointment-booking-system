@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { StatusBadge } from "@/components/StatusBadge";
+import { humanizeStatus, StatusBadge } from "@/components/StatusBadge";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch, ApiError } from "@/lib/api";
 import type {
@@ -11,15 +11,9 @@ import type {
   AvailableSlotsResponse,
   PagedResponse,
 } from "@/types/api";
+import { APPOINTMENT_STATUSES } from "@/types/api";
 
-const STATUS_TABS = [
-  "",
-  "Pending",
-  "Confirmed",
-  "Completed",
-  "CancelledByCustomer",
-  "Rejected",
-];
+const STATUS_TABS = ["", ...APPOINTMENT_STATUSES];
 
 export default function MyAppointmentsPage() {
   const { user, isLoading: authLoading } = useAuth();
@@ -37,6 +31,8 @@ export default function MyAppointmentsPage() {
   const [rescheduleSlots, setRescheduleSlots] = useState<AvailableSlotDto[]>(
     []
   );
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [slotsError, setSlotsError] = useState<string | null>(null);
   const [selectedNewSlot, setSelectedNewSlot] =
     useState<AvailableSlotDto | null>(null);
   const [rescheduleReason, setRescheduleReason] = useState("");
@@ -82,22 +78,39 @@ export default function MyAppointmentsPage() {
   }, [authLoading, user, loadAppointments]);
 
   useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    setTodayDate(today);
-    setRescheduleDate(today);
-  }, []);
-
-  useEffect(() => {
     if (!rescheduleTarget || !rescheduleDate) return;
+    let active = true;
     setSelectedNewSlot(null);
+    setLoadingSlots(true);
+    setSlotsError(null);
     apiFetch<AvailableSlotsResponse>(
       `/api/v1/providers/${rescheduleTarget.providerProfileId}/available-slots?serviceId=${rescheduleTarget.serviceId}&date=${rescheduleDate}`
     )
-      .then((res) => setRescheduleSlots(res.slots))
-      .catch(() => setRescheduleSlots([]));
+      .then((res) => {
+        if (active) setRescheduleSlots(res.slots);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setRescheduleSlots([]);
+        setSlotsError(
+          err instanceof ApiError
+            ? err.message
+            : "Failed to load available times."
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingSlots(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [rescheduleTarget, rescheduleDate]);
 
   const handleCancel = async (id: number) => {
+    if (!window.confirm("Cancel this appointment? This cannot be undone.")) {
+      return;
+    }
     setError(null);
     setFeedback(null);
     try {
@@ -210,24 +223,32 @@ export default function MyAppointmentsPage() {
             key={tab || "All"}
             type="button"
             onClick={() => setStatusFilter(tab)}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+            aria-pressed={statusFilter === tab}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition hover:shadow-sm ${
               statusFilter === tab
                 ? "bg-[#322214] text-white"
                 : "bg-white text-[#4e453e] border border-[#eee7e4] hover:bg-[#eadfd5]"
             }`}
           >
-            {tab || "All"}
+            {tab ? humanizeStatus(tab) : "All"}
           </button>
         ))}
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="animate-fade-in rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
       {feedback && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-pop rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
           {feedback}
         </div>
       )}
@@ -247,41 +268,91 @@ export default function MyAppointmentsPage() {
               Close
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <input
-              type="date"
-              value={rescheduleDate}
-              min={todayDate}
-              onChange={(e) => setRescheduleDate(e.target.value)}
-              className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
-            />
-            <input
-              type="text"
-              value={rescheduleReason}
-              onChange={(e) => setRescheduleReason(e.target.value)}
-              placeholder="Reason (optional)"
-              className="flex-1 rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {rescheduleSlots.map((s) => (
-              <button
-                key={s.startAtUtc}
-                type="button"
-                onClick={() => setSelectedNewSlot(s)}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
-                  selectedNewSlot?.startAtUtc === s.startAtUtc
-                    ? "border-[#322214] bg-[#322214] text-white"
-                    : "border-[#d2c4bb] bg-[#fff8f5] text-[#322214]"
-                }`}
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <label
+                htmlFor="reschedule-date"
+                className="mb-1 block text-xs font-semibold text-[#705a49]"
               >
-                {new Date(s.startLocal).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </button>
-            ))}
+                New date
+              </label>
+              <input
+                id="reschedule-date"
+                type="date"
+                value={rescheduleDate}
+                min={todayDate}
+                onChange={(e) => setRescheduleDate(e.target.value)}
+                className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
+              />
+            </div>
+            <div className="min-w-[200px] flex-1">
+              <label
+                htmlFor="reschedule-reason"
+                className="mb-1 block text-xs font-semibold text-[#705a49]"
+              >
+                Reason (optional)
+              </label>
+              <input
+                id="reschedule-reason"
+                type="text"
+                value={rescheduleReason}
+                onChange={(e) => setRescheduleReason(e.target.value)}
+                placeholder="Reason (optional)"
+                className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
+              />
+            </div>
           </div>
+          {slotsError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+            >
+              {slotsError}
+            </div>
+          )}
+          {loadingSlots ? (
+            <div
+              aria-label="Loading available times"
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            >
+              {[1, 2, 3, 4].map((n) => (
+                <div
+                  key={n}
+                  className="h-9 animate-pulse rounded-xl bg-[#f3ecea]"
+                />
+              ))}
+            </div>
+          ) : rescheduleSlots.length === 0 ? (
+            <div className="rounded-2xl bg-[#f9f2ef] px-4 py-3 text-sm text-[#4e453e]">
+              No slots available on {rescheduleDate || "this date"}. Try another
+              date.
+            </div>
+          ) : (
+            <div
+              role="group"
+              aria-label="Available times"
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            >
+              {rescheduleSlots.map((s) => (
+                <button
+                  key={s.startAtUtc}
+                  type="button"
+                  onClick={() => setSelectedNewSlot(s)}
+                  aria-pressed={selectedNewSlot?.startAtUtc === s.startAtUtc}
+                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition hover:shadow-lg ${
+                    selectedNewSlot?.startAtUtc === s.startAtUtc
+                      ? "border-[#322214] bg-[#322214] text-white"
+                      : "border-[#d2c4bb] bg-[#fff8f5] text-[#322214]"
+                  }`}
+                >
+                  {new Date(s.startLocal).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </button>
+              ))}
+            </div>
+          )}
           {selectedNewSlot && (
             <button
               type="button"
@@ -309,13 +380,19 @@ export default function MyAppointmentsPage() {
               Close
             </button>
           </div>
-          <div className="flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Rating from 1 to 5 stars"
+            className="flex items-center gap-2"
+          >
             {[1, 2, 3, 4, 5].map((star) => (
               <button
                 key={star}
                 type="button"
                 onClick={() => setRating(star)}
-                className={`rounded-full px-3.5 py-1 text-sm font-semibold ${
+                aria-pressed={rating === star}
+                aria-label={`${star} star${star === 1 ? "" : "s"}`}
+                className={`rounded-full px-3.5 py-1 text-sm font-semibold transition hover:shadow-sm ${
                   rating >= star
                     ? "bg-[#322214] text-white"
                     : "bg-[#f3ecea] text-[#4e453e]"
@@ -325,7 +402,14 @@ export default function MyAppointmentsPage() {
               </button>
             ))}
           </div>
+          <label
+            htmlFor="review-comment"
+            className="block text-xs font-semibold text-[#705a49]"
+          >
+            Your review (optional)
+          </label>
           <textarea
+            id="review-comment"
             rows={2}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
@@ -360,13 +444,14 @@ export default function MyAppointmentsPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {appointments.map((apt) => {
+          {appointments.map((apt, index) => {
             const canModify =
               apt.status === "Pending" || apt.status === "Confirmed";
             return (
               <div
                 key={apt.id}
-                className="landing-card-shadow flex flex-col justify-between gap-4 rounded-3xl border border-[#eee7e4] bg-white p-6 md:flex-row md:items-center"
+                style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
+                className="landing-card-shadow animate-fade-up flex flex-col justify-between gap-4 rounded-3xl border border-[#eee7e4] bg-white p-6 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg md:flex-row md:items-center"
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2.5">

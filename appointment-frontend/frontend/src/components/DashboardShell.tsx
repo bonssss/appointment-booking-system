@@ -75,7 +75,8 @@ export function DashboardShell({
                     key={tab.id}
                     type="button"
                     onClick={() => onTabChange(tab.id)}
-                    className={`flex shrink-0 items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-all ${
+                    aria-pressed={active}
+                    className={`flex shrink-0 items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-all hover:shadow-sm ${
                       active
                         ? "bg-[#eadfd5] font-semibold text-[#322214] shadow-xs"
                         : "text-[#5f5e5b] hover:bg-[#f3ecea] hover:text-[#322214]"
@@ -127,6 +128,7 @@ export function DashboardShell({
                 value={searchValue}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
                 className="w-full rounded-full border border-[#eee7e4] bg-white py-2 pl-9 pr-4 text-sm text-[#1e1b1a] shadow-2xs focus:border-[#d2c4bb] focus:outline-none"
               />
             </div>
@@ -135,14 +137,16 @@ export function DashboardShell({
               <Link
                 href="/notifications"
                 title="Notifications"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eee7e4] bg-white text-xs text-[#4e453e] transition hover:bg-[#f3ecea]"
+                aria-label="Notifications"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eee7e4] bg-white text-xs text-[#4e453e] transition hover:bg-[#f3ecea] hover:shadow-sm"
               >
                 🔔
               </Link>
               <Link
                 href="/ai-assistant"
                 title="AI Receptionist"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eee7e4] bg-white text-xs text-[#4e453e] transition hover:bg-[#f3ecea]"
+                aria-label="AI Receptionist"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eee7e4] bg-white text-xs text-[#4e453e] transition hover:bg-[#f3ecea] hover:shadow-sm"
               >
                 ✉
               </Link>
@@ -150,7 +154,8 @@ export function DashboardShell({
                 type="button"
                 onClick={onQuickAction}
                 title={quickActionLabel}
-                className="flex h-9 items-center gap-1.5 rounded-full bg-[#322214] px-4 text-xs font-semibold text-white transition hover:bg-[#4a3728]"
+                aria-label={quickActionLabel}
+                className="flex h-9 items-center gap-1.5 rounded-full bg-[#322214] px-4 text-xs font-semibold text-white transition hover:bg-[#4a3728] hover:shadow-lg"
               >
                 <span>+</span>
                 <span className="hidden sm:inline">{quickActionLabel}</span>

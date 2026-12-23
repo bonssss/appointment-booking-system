@@ -7,6 +7,7 @@ using AppointmentBooking.API.DTOS.Auth;
 using AppointmentBooking.API.Models;
 using Dapper;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace AppointmentBooking.API.Services.AuthServices
 {
@@ -49,17 +50,26 @@ namespace AppointmentBooking.API.Services.AuthServices
             const string insertSql = """
                 INSERT INTO users (name, email, password, role, is_active, created_at_utc, updated_at_utc)
                 VALUES (@Name, @Email, @Password, @Role, TRUE, @Now, @Now)
-                RETURNING id, name, email, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
+                RETURNING id, name, email, phone_number AS PhoneNumber, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 
-            var user = await connection.QuerySingleAsync<Users>(insertSql, new
+            Users user;
+            try
             {
-                Name = request.Name.Trim(),
-                Email = normalizedEmail,
-                Password = passwordHash,
-                Role = role,
-                Now = now
-            });
+                user = await connection.QuerySingleAsync<Users>(insertSql, new
+                {
+                    Name = request.Name.Trim(),
+                    Email = normalizedEmail,
+                    Password = passwordHash,
+                    Role = role,
+                    Now = now
+                });
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                // A concurrent registration may win the race after the existence check.
+                return (null, "An account with this email already exists.", StatusCodes.Status409Conflict);
+            }
 
             var registerResponse = new RegisterResponse
             {
@@ -76,7 +86,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             using var connection = _context.CreateConnection();
 
             const string sql = """
-                SELECT id, name, email, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
+                SELECT id, name, email, phone_number AS PhoneNumber, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
                 FROM users
                 WHERE LOWER(email) = @Email
                 LIMIT 1;
@@ -110,13 +120,34 @@ namespace AppointmentBooking.API.Services.AuthServices
                 """;
 
             var existing = await connection.QueryFirstOrDefaultAsync<RefreshTokenRecord>(tokenSql, new { TokenHash = tokenHash });
-            if (existing is null || existing.RevokedAtUtc.HasValue || existing.ExpiresAtUtc <= DateTime.UtcNow)
+
+            // A revoked token being replayed means it was either rotated or logged
+            // out already. Revoke the whole family so a stolen token cannot keep
+            // minting new access tokens.
+            if (existing is not null && existing.RevokedAtUtc.HasValue)
+            {
+                const string revokeFamilySql = """
+                    UPDATE refresh_tokens
+                    SET revoked_at_utc = @Now
+                    WHERE user_id = @UserId AND revoked_at_utc IS NULL;
+                    """;
+
+                await connection.ExecuteAsync(revokeFamilySql, new
+                {
+                    Now = DateTime.UtcNow,
+                    existing.UserId
+                });
+
+                return (null, "Invalid or expired refresh token.", StatusCodes.Status401Unauthorized);
+            }
+
+            if (existing is null || existing.ExpiresAtUtc <= DateTime.UtcNow)
             {
                 return (null, "Invalid or expired refresh token.", StatusCodes.Status401Unauthorized);
             }
 
             const string userSql = """
-                SELECT id, name, email, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
+                SELECT id, name, email, phone_number AS PhoneNumber, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
                 FROM users
                 WHERE id = @UserId
                 LIMIT 1;
@@ -167,13 +198,38 @@ namespace AppointmentBooking.API.Services.AuthServices
             using var connection = _context.CreateConnection();
 
             const string sql = """
-                SELECT id, name, email, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
+                SELECT id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
                 FROM users
                 WHERE id = @UserId
                 LIMIT 1;
                 """;
 
             return await connection.QueryFirstOrDefaultAsync<UserDto>(sql, new { UserId = userId });
+        }
+
+        public async Task<(UserDto? User, string? Error, int StatusCode)> UpdateCurrentUserAsync(int userId, UpdateUserRequest request)
+        {
+            using var connection = _context.CreateConnection();
+
+            // Email and role are deliberately not part of this update.
+            const string sql = """
+                UPDATE users
+                SET name = @Name, phone_number = @PhoneNumber, updated_at_utc = @Now
+                WHERE id = @UserId
+                RETURNING id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
+                """;
+
+            var updated = await connection.QueryFirstOrDefaultAsync<UserDto>(sql, new
+            {
+                UserId = userId,
+                Name = request.Name.Trim(),
+                PhoneNumber = request.PhoneNumber?.Trim(),
+                Now = DateTime.UtcNow
+            });
+
+            return updated is null
+                ? (null, "User not found.", StatusCodes.Status404NotFound)
+                : (updated, null, StatusCodes.Status200OK);
         }
 
         private async Task<AuthResponse> IssueTokensAsync(System.Data.IDbConnection connection, Users user)
@@ -260,6 +316,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             Id = user.Id,
             Name = user.Name,
             Email = user.Email,
+            PhoneNumber = user.PhoneNumber,
             Role = user.Role,
             IsActive = user.IsActive,
             CreatedAtUtc = user.CreatedAtUtc

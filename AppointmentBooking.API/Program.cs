@@ -1,6 +1,8 @@
 using System.Text;
 using System.Threading.RateLimiting;
 using AppointmentBooking.API.Context;
+using AppointmentBooking.API.Extensions;
+using AppointmentBooking.API.Health;
 using AppointmentBooking.API.Middleware;
 using AppointmentBooking.API.Services.AdminServices;
 using AppointmentBooking.API.Services.AiServices;
@@ -22,11 +24,15 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 
 builder.Services.AddControllers();
+
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:3000", "http://127.0.0.1:3000"];
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendPolicy", policy =>
     {
-        policy.WithOrigins("http://localhost:3000", "http://127.0.0.1:3000")
+        policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -43,7 +49,8 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IAiAssistantService, GeminiAssistantService>();
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database");
 
 var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey))
@@ -117,10 +124,9 @@ builder.Services.AddSwaggerGen(options =>
         Description = "Enter your JWT access token."
     });
 
-    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-    {
-        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
-    });
+    // Only protected endpoints advertise the Bearer requirement; [AllowAnonymous]
+    // actions are left alone by the operation filter.
+    options.OperationFilter<BearerSecurityOperationFilter>();
 });
 
 var app = builder.Build();

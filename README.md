@@ -15,13 +15,15 @@ Appointly connects **Customers**, **Service Providers**, and **Platform Administ
 ```text
 appointment-setter/
 ├── AppointmentBooking.API/            # .NET 10 Web API (Dapper + PostgreSQL)
-│   ├── Controllers/                   # Auth, Admin, Providers, Services, Availability, Appointments, Reviews, Notifications, AI
+│   ├── Controllers/                   # Auth, Admin, Providers, Services, ServiceCategories, Availability, Appointments, Reviews, Notifications, AI
 │   ├── Services/                      # Business logic & Dapper data access
 │   ├── Models/                        # Domain models
 │   ├── DTOS/                          # Request/response DTOs
 │   ├── Database/                      # PostgreSQL SQL schema scripts (001–005)
 │   ├── Context/DapperContext.cs       # Npgsql connection factory
 │   ├── Middleware/                    # Global RFC 7807 ProblemDetails exception handler
+│   ├── Health/                        # DB health check for /health
+│   ├── Extensions/                    # DateTime normalization + Swagger security filter
 │   ├── appointment_booking_srs_sdd.md # Full SRS & SDD specification (v1.0)
 │   └── Program.cs
 ├── appointment-frontend/
@@ -30,7 +32,7 @@ appointment-setter/
 │       ├── src/components/            # Navbar, Footer, AuthSplitLayout, DashboardShell, DashboardCharts, StatusBadge
 │       ├── src/context/AuthContext.tsx
 │       └── src/lib/api.ts             # Fetch client with automatic JWT refresh-token rotation
-├── .gitignore
+├── .env.example
 └── README.md
 ```
 
@@ -42,7 +44,7 @@ appointment-setter/
 | **Database & ORM** | PostgreSQL (`btree_gist` exclusion constraint), Dapper, Npgsql |
 | **Auth & Security** | JWT Bearer access tokens, SHA-256 hashed refresh-token rotation, BCrypt password hashing |
 | **Email & Alerts** | MailKit SMTP email delivery + PostgreSQL in-app notifications |
-| **AI Assistant** | Google Gemini API (`gemini-3.5-flash-lite`) with read-only tool calling & local fallback |
+| **AI Assistant** | Google Gemini API (`gemini-2.5-flash`) with read-only tool calling & local fallback |
 | **API Docs** | OpenAPI / Swagger (`Swashbuckle.AspNetCore`) |
 | **Frontend** | Next.js 16 (Turbopack), React 19, TypeScript, Tailwind CSS v4 |
 
@@ -60,15 +62,16 @@ appointment-setter/
 
 ### Option A — Run Everything with Docker Compose
 
-Copy `.env.example` to `.env`, set `POSTGRES_PASSWORD` and `JWT_KEY`, then start PostgreSQL (auto-initialized with `001`–`005` SQL schemas), the API, and the Next.js frontend:
+Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD`, `ConnectionStrings__DefaultConnection` (e.g. `Host=postgres;Port=5432;Database=appointment_booking;Username=postgres;Password=<your password>`), and `Jwt__Key` (at least 32 random characters, e.g. `openssl rand -hex 32`). Then start PostgreSQL (auto-initialized with `001`–`005` SQL schemas), the API, and the Next.js frontend:
 
 ```bash
 cp .env.example .env
+# edit .env and fill in the three values above
 docker compose up --build
 ```
 
 - Frontend: `http://localhost:3000`
-- API & Swagger: `http://localhost:5036/swagger`
+- API: `http://localhost:5036` (Swagger UI is available when running locally, not inside Docker because the container runs with `Production` and HTTP only)
 
 ### Option B — Run Locally Without Docker
 
@@ -92,6 +95,8 @@ PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Data
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/004_reviews_notifications.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/005_ai_conversations.sql
 ```
+
+Upgrading an existing database? Re-run `001`–`005` in order — they are idempotent and add newer columns/constraints (such as `users.phone_number` and `ck_appointments_status`).
 
 ### 2. Configure Backend Secrets & Run the API
 

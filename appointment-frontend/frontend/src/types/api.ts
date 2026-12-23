@@ -10,10 +10,25 @@ export interface UserDto {
   id: number;
   name: string;
   email: string;
+  phoneNumber?: string | null;
   role: string;
   isActive: boolean;
   createdAtUtc: string;
 }
+
+export const APPOINTMENT_STATUSES = [
+  "Pending",
+  "Confirmed",
+  "Rejected",
+  "Completed",
+  "CancelledByCustomer",
+  "CancelledByProvider",
+  "CancelledByAdmin",
+  "NoShow",
+  "Rescheduled",
+] as const;
+
+export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 
 export interface RegisterResponse {
   message: string;

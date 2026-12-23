@@ -13,6 +13,7 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [role, setRole] = useState<"Customer" | "Provider">("Customer");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -23,7 +24,7 @@ export default function RegisterPage() {
     setSubmitting(true);
 
     try {
-      await register(name, email, password);
+      await register(name, email, password, role);
       router.push("/login");
     } catch (err) {
       setError(
@@ -54,17 +55,24 @@ export default function RegisterPage() {
         </p>
 
         {error && (
-          <div className="mt-4 animate-fade-up rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div
+            role="alert"
+            className="mt-4 animate-fade-up rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]">
+            <label
+              htmlFor="register-name"
+              className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+            >
               Full Name
             </label>
             <input
+              id="register-name"
               type="text"
               required
               maxLength={150}
@@ -76,10 +84,14 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]">
+            <label
+              htmlFor="register-email"
+              className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+            >
               Email
             </label>
             <input
+              id="register-email"
               type="email"
               required
               value={email}
@@ -91,7 +103,10 @@ export default function RegisterPage() {
 
           <div>
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]">
+              <label
+                htmlFor="register-password"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+              >
                 Password (min 8 chars)
               </label>
               <button
@@ -103,6 +118,7 @@ export default function RegisterPage() {
               </button>
             </div>
             <input
+              id="register-password"
               type={showPassword ? "text" : "password"}
               required
               minLength={8}
@@ -111,6 +127,39 @@ export default function RegisterPage() {
               placeholder="••••••••"
               className="mt-1.5 w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm text-[#1e1b1a] transition focus:border-[#322214] focus:bg-white focus:outline-none"
             />
+          </div>
+
+          <div>
+            <span className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]">
+              I am registering as
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Account type"
+              className="mt-1.5 flex gap-2"
+            >
+              {(
+                [
+                  { value: "Customer", label: "Customer" },
+                  { value: "Provider", label: "Provider" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={role === opt.value}
+                  onClick={() => setRole(opt.value)}
+                  className={`flex-1 rounded-2xl border px-3 py-2.5 text-sm font-medium transition ${
+                    role === opt.value
+                      ? "border-[#322214] bg-[#322214] text-white"
+                      : "border-[#d2c4bb] bg-[#fff8f5] text-[#4e453e] hover:bg-[#f9f2ef]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <button

@@ -68,24 +68,47 @@ async function parseErrorMessage(response: Response): Promise<string> {
   return response.statusText || `Request failed (${response.status})`;
 }
 
-async function tryRefreshAccessToken(): Promise<string | null> {
+let refreshPromise: Promise<AuthResponse | null> | null = null;
+
+async function performRefresh(): Promise<AuthResponse | null> {
   const { refreshToken } = getStoredTokens();
   if (!refreshToken) return null;
 
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken }),
-  });
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
 
-  if (!response.ok) {
-    clearAuthSession();
+    if (!response.ok) {
+      // The refresh token was rejected/revoked: the session is dead.
+      if (response.status === 401 || response.status === 403) {
+        clearAuthSession();
+      }
+      return null;
+    }
+
+    const data = (await response.json()) as AuthResponse;
+    saveAuthSession(data);
+    return data;
+  } catch {
+    // Network failure: do not clear the session.
     return null;
   }
+}
 
-  const data = (await response.json()) as AuthResponse;
-  saveAuthSession(data);
-  return data.accessToken;
+/**
+ * Single-flight refresh. Concurrent callers share one /auth/refresh request,
+ * so parallel 401-retry flows cannot rotate the token multiple times.
+ */
+export function refreshAccessToken(): Promise<AuthResponse | null> {
+  if (!refreshPromise) {
+    refreshPromise = performRefresh().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
 }
 
 export async function apiFetch<T>(
@@ -112,9 +135,9 @@ export async function apiFetch<T>(
   });
 
   if (auth && response.status === 401) {
-    const newToken = await tryRefreshAccessToken();
-    if (newToken) {
-      requestHeaders.set("Authorization", `Bearer ${newToken}`);
+    const session = await refreshAccessToken();
+    if (session) {
+      requestHeaders.set("Authorization", `Bearer ${session.accessToken}`);
       response = await fetch(`${API_BASE_URL}${path}`, {
         ...rest,
         headers: requestHeaders,

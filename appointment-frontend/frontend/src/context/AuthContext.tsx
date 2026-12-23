@@ -9,10 +9,12 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ApiError,
   apiFetch,
   clearAuthSession,
   getStoredTokens,
   getStoredUser,
+  refreshAccessToken,
   saveAuthSession,
 } from "@/lib/api";
 import type { AuthResponse, RegisterResponse, UserDto } from "@/types/api";
@@ -21,7 +23,12 @@ interface AuthContextValue {
   user: UserDto | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<UserDto>;
-  register: (name: string, email: string, password: string) => Promise<RegisterResponse>;
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    role?: "Customer" | "Provider"
+  ) => Promise<RegisterResponse>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -43,9 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const me = await apiFetch<UserDto>("/api/v1/users/me", { auth: true });
       setUser(me);
-    } catch {
-      clearAuthSession();
-      setUser(null);
+    } catch (err) {
+      // Only a rejected session (401/403) means we must drop the local user.
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        clearAuthSession();
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -70,16 +80,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (name: string, email: string, password: string) => {
+    async (name: string, email: string, password: string, role: "Customer" | "Provider" = "Customer") => {
       return apiFetch<RegisterResponse>("/api/v1/auth/register", {
         method: "POST",
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, password, role }),
       });
     },
     []
   );
 
   const logout = useCallback(async () => {
+    // Make sure the stored refresh token is the current one (rotation may
+    // have happened) before revoking it.
+    await refreshAccessToken();
     const { refreshToken } = getStoredTokens();
     if (refreshToken) {
       try {

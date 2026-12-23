@@ -2,6 +2,7 @@ using System.Data;
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.DTOS.Appointments;
 using AppointmentBooking.API.DTOS.Common;
+using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Models;
 using AppointmentBooking.API.Services.NotificationServices;
 using Dapper;
@@ -47,8 +48,8 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             var tz = TimeZoneInfo.FindSystemTimeZoneById(svc.TimeZoneId);
             var localDateStart = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
             var localDateEnd = date.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-            var dayStartUtc = TimeZoneInfo.ConvertTimeToUtc(localDateStart, tz);
-            var dayEndUtc = TimeZoneInfo.ConvertTimeToUtc(localDateEnd, tz);
+            var dayStartUtc = localDateStart.ToUtcDayBoundary(tz);
+            var dayEndUtc = localDateEnd.ToUtcDayBoundary(tz);
 
             const string availSql = """
                 SELECT start_local_time AS StartLocalTime, end_local_time AS EndLocalTime
@@ -113,15 +114,23 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 while (cursorLocal.Add(duration) <= windowEndLocal)
                 {
                     var slotEndLocal = cursorLocal.Add(duration);
-                    var slotStartUtc = TimeZoneInfo.ConvertTimeToUtc(cursorLocal, tz);
-                    var slotEndUtc = TimeZoneInfo.ConvertTimeToUtc(slotEndLocal, tz);
 
-                    if (slotStartUtc > nowUtc && !OverlapsAny(slotStartUtc, slotEndUtc, busyIntervals))
+                    // A slot that lands in a DST gap does not exist; skip it rather
+                    // than throwing. Ambiguous slots resolve to standard time.
+                    var slotStartUtc = cursorLocal.ToUtcSafe(tz);
+                    var slotEndUtc = slotEndLocal.ToUtcSafe(tz);
+                    if (!slotStartUtc.HasValue || !slotEndUtc.HasValue)
+                    {
+                        cursorLocal = slotEndLocal;
+                        continue;
+                    }
+
+                    if (slotStartUtc.Value > nowUtc && !OverlapsAny(slotStartUtc.Value, slotEndUtc.Value, busyIntervals))
                     {
                         slots.Add(new AvailableSlotDto
                         {
-                            StartAtUtc = slotStartUtc,
-                            EndAtUtc = slotEndUtc,
+                            StartAtUtc = slotStartUtc.Value,
+                            EndAtUtc = slotEndUtc.Value,
                             StartLocal = cursorLocal,
                             EndLocal = slotEndLocal
                         });
@@ -144,7 +153,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
 
         public async Task<(AppointmentDto? Appointment, string? Error, int StatusCode)> CreateAppointmentAsync(int customerUserId, CreateAppointmentRequest request)
         {
-            var startAtUtc = DateTime.SpecifyKind(request.StartAtUtc, DateTimeKind.Utc);
+            var startAtUtc = request.StartAtUtc.ToUtc();
             if (startAtUtc <= DateTime.UtcNow)
             {
                 return (null, "Appointments cannot be booked in the past.", StatusCodes.Status400BadRequest);
@@ -296,16 +305,25 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 return (null, "You do not have permission to cancel this appointment.", StatusCodes.Status403Forbidden);
             }
 
-            var targetStatus = owner.CustomerUserId == userId
-                ? AppointmentStatus.CancelledByCustomer
-                : AppointmentStatus.CancelledByProvider;
+            // Use the actor's persisted role, not just the caller-supplied flag, so an
+            // admin is never mislabelled as the provider when cancelling.
+            var actorRole = await connection.ExecuteScalarAsync<string?>(
+                "SELECT role FROM users WHERE id = @UserId LIMIT 1;",
+                new { UserId = userId });
+
+            var isActorAdmin = isAdmin || string.Equals(actorRole, "Admin", StringComparison.OrdinalIgnoreCase);
+            var targetStatus = isActorAdmin
+                ? AppointmentStatus.CancelledByAdmin
+                : owner.CustomerUserId == userId
+                    ? AppointmentStatus.CancelledByCustomer
+                    : AppointmentStatus.CancelledByProvider;
 
             return await TransitionStatusAsync(userId, isAdmin, id, requireProvider: false, [AppointmentStatus.Pending, AppointmentStatus.Confirmed], targetStatus, reason);
         }
 
         public async Task<(AppointmentDto? Appointment, string? Error, int StatusCode)> RescheduleAsync(int userId, bool isAdmin, int id, RescheduleAppointmentRequest request)
         {
-            var newStartUtc = DateTime.SpecifyKind(request.NewStartAtUtc, DateTimeKind.Utc);
+            var newStartUtc = request.NewStartAtUtc.ToUtc();
             if (newStartUtc <= DateTime.UtcNow)
             {
                 return (null, "New appointment time cannot be in the past.", StatusCodes.Status400BadRequest);
@@ -391,7 +409,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                     newAppointmentId);
 
                 var dto = await FetchAppointmentDtoAsync(connection, newAppointmentId, includeHistory: true);
-                return (dto, null, StatusCodes.Status200OK);
+                return (dto, null, StatusCodes.Status201Created);
             }
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ExclusionViolation)
             {

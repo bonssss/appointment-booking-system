@@ -2,6 +2,7 @@ using AppointmentBooking.API.Context;
 using AppointmentBooking.API.DTOS.Reviews;
 using AppointmentBooking.API.Models;
 using Dapper;
+using Npgsql;
 
 namespace AppointmentBooking.API.Services.ReviewServices
 {
@@ -57,15 +58,23 @@ namespace AppointmentBooking.API.Services.ReviewServices
                 RETURNING id;
                 """;
 
-            var reviewId = await connection.ExecuteScalarAsync<int>(insertSql, new
+            int reviewId;
+            try
             {
-                AppointmentId = appointmentId,
-                appointment.CustomerUserId,
-                appointment.ProviderProfileId,
-                request.Rating,
-                Comment = request.Comment?.Trim(),
-                Now = DateTime.UtcNow
-            });
+                reviewId = await connection.ExecuteScalarAsync<int>(insertSql, new
+                {
+                    AppointmentId = appointmentId,
+                    appointment.CustomerUserId,
+                    appointment.ProviderProfileId,
+                    request.Rating,
+                    Comment = request.Comment?.Trim(),
+                    Now = DateTime.UtcNow
+                });
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                return (null, "A review has already been submitted for this appointment.", StatusCodes.Status409Conflict);
+            }
 
             const string fetchSql = """
                 SELECT r.id, r.appointment_id AS AppointmentId, r.customer_user_id AS CustomerUserId,
