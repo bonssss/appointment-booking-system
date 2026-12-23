@@ -46,10 +46,10 @@ export function DashboardShell({
   const { user } = useAuth();
 
   return (
-    <div className="animate-fade-up rounded-[28px] border border-[#eee7e4] bg-[#fcf8f5] p-3 shadow-[0_24px_60px_rgba(50,34,20,0.08)] sm:p-5">
+    <div className="animate-fade-up min-h-[calc(100vh-7.5rem)] rounded-[28px] border border-[#eee7e4] bg-[#fcf8f5] p-3 shadow-[0_24px_60px_rgba(50,34,20,0.08)] sm:p-5">
       <div className="flex flex-col gap-5 lg:flex-row">
         {/* Left Sidebar */}
-        <aside className="flex w-full shrink-0 flex-col justify-between rounded-2xl bg-[#f9f2ef]/80 p-4 lg:w-60">
+        <aside className="flex w-full shrink-0 flex-col justify-between rounded-2xl bg-[#f9f2ef]/80 p-4 lg:sticky lg:top-24 lg:self-start lg:w-64">
           <div className="space-y-6">
             {/* User Header */}
             <div className="flex items-center gap-3 px-2 pt-1">
@@ -125,7 +125,7 @@ export function DashboardShell({
         </aside>
 
         {/* Main Workspace */}
-        <div className="min-w-0 flex-1 space-y-5">
+        <div className="min-h-[calc(100vh-10rem)] min-w-0 flex-1 space-y-5">
           {/* Top Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[200px] max-w-md">

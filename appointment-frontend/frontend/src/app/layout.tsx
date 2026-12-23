@@ -26,9 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={null}>
             <Navbar />
           </Suspense>
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-24 pb-12 sm:px-6">
-            <Suspense fallback={null}>{children}</Suspense>
-          </main>
+          <Suspense fallback={null}>{children}</Suspense>
           <Suspense fallback={null}>
             <Footer />
           </Suspense>
