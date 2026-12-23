@@ -6,6 +6,7 @@ namespace AppointmentBooking.API.Services.AuthServices
     {
         Task<(RegisterResponse? Response, string? Error, int StatusCode)> RegisterAsync(RegisterRequest request);
         Task<(AuthResponse? Response, string? Error, int StatusCode)> LoginAsync(LoginRequest request);
+        Task<(AuthResponse? Response, string? Error, int StatusCode)> GoogleSignInAsync(string idToken);
         Task<(AuthResponse? Response, string? Error, int StatusCode)> RefreshAsync(string refreshToken);
         Task<bool> LogoutAsync(string refreshToken);
         Task<UserDto?> GetCurrentUserAsync(int userId);

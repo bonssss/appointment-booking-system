@@ -39,6 +39,7 @@ builder.Services.AddCors(options =>
 });
 builder.Services.AddSingleton<DapperContext>();
 builder.Services.AddScoped<IAuthServices, Authservices>();
+builder.Services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();
 builder.Services.AddScoped<IProviderService, ProviderService>();
 builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
