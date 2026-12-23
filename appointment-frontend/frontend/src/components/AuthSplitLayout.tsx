@@ -28,10 +28,10 @@ export function AuthSplitLayout({
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-radial from-[#dec1ac]/30 to-transparent blur-2xl"
+            className="animate-glow pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-radial from-[#dec1ac]/30 to-transparent blur-2xl"
           />
 
-          <div className="relative z-10 space-y-3">
+          <div className="stagger relative z-10 space-y-3">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#eadfd5] backdrop-blur">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#dec1ac]" />
               {badge}
@@ -46,7 +46,7 @@ export function AuthSplitLayout({
 
           {/* Animated Visual + Floating Cards */}
           <div className="relative my-6 flex items-center justify-center">
-            <div className="animate-float-slow relative w-full overflow-hidden rounded-3xl border border-white/15 bg-[#4a3728]/50 shadow-2xl">
+            <div className="animate-float-slow relative w-full overflow-hidden rounded-3xl border border-white/15 bg-[#4a3728]/50 shadow-2xl transition-transform duration-500 hover:scale-[1.02]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/auth-illustration.jpg"
@@ -75,9 +75,10 @@ export function AuthSplitLayout({
 
         {/* Form Column */}
         <div
-          className={`flex flex-col justify-center p-7 sm:p-10 lg:col-span-6 ${
+          className={`animate-fade-in flex flex-col justify-center p-7 sm:p-10 lg:col-span-6 ${
             reverse ? "lg:order-1" : "lg:order-2"
           }`}
+          style={{ animationDelay: "120ms" }}
         >
           {children}
         </div>

@@ -26,10 +26,10 @@ export function Navbar() {
   };
 
   const linkClass = (href: string) =>
-    `rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+    `rounded-full px-3.5 py-1.5 text-sm font-medium transition-all duration-200 active:scale-95 ${
       pathname === href
-        ? "bg-[#322214] text-white"
-        : "text-[#4e453e] hover:bg-[#f3ecea] hover:text-[#322214]"
+        ? "bg-[#322214] text-white shadow-sm"
+        : "text-[#4e453e] hover:-translate-y-0.5 hover:bg-[#f3ecea] hover:text-[#322214]"
     }`;
 
   // Match the post-login destination used by the login page.
@@ -107,7 +107,7 @@ export function Navbar() {
 
         <div className="flex items-center gap-2">
           {!mounted || isLoading ? (
-            <span className="text-xs text-[#80756d]">Checking session...</span>
+            <span className="animate-pulse text-xs text-[#80756d]">Checking session...</span>
           ) : user ? (
             <>
               <div className="hidden pr-2 text-right sm:block">
@@ -119,7 +119,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="landing-glass-button rounded-full px-4 py-1.5 text-sm font-semibold text-[#322214] transition hover:bg-white"
+                className="landing-glass-button rounded-full px-4 py-1.5 text-sm font-semibold text-[#322214] transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-lg active:scale-95"
               >
                 Sign out
               </button>
@@ -134,7 +134,7 @@ export function Navbar() {
               </Link>
               <Link
                 href="/register"
-                className="landing-glass-button rounded-full px-4 py-2 text-sm font-semibold text-[#322214] transition hover:bg-white"
+                className="landing-glass-button rounded-full px-4 py-2 text-sm font-semibold text-[#322214] transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-lg active:scale-95"
               >
                 Get Started for Free
               </Link>

@@ -110,8 +110,67 @@ body {
   }
 }
 
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes glowDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes drawLine {
+  from {
+    stroke-dashoffset: 320;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes drawDonut {
+  from {
+    stroke-dasharray: 0 999;
+  }
+}
+
+@keyframes softPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes sheen {
+  from {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
 .animate-fade-up {
-  animation: fadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-fade-in {
@@ -145,15 +204,118 @@ body {
   animation: floatSlow 5.2s ease-in-out 0.8s infinite;
 }
 
+.animate-slide-in-right {
+  animation: slideInRight 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-glow {
+  animation: glowDrift 9s ease-in-out infinite;
+}
+
+.animate-draw {
+  stroke-dasharray: 320;
+  animation: drawLine 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-donut-draw {
+  animation: drawDonut 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-soft-pulse {
+  animation: softPulse 2.2s ease-in-out infinite;
+}
+
+/* Staggered entrances for card grids */
+.stagger > * {
+  animation: fadeUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.stagger > *:nth-child(1) { animation-delay: 40ms; }
+.stagger > *:nth-child(2) { animation-delay: 100ms; }
+.stagger > *:nth-child(3) { animation-delay: 160ms; }
+.stagger > *:nth-child(4) { animation-delay: 220ms; }
+.stagger > *:nth-child(5) { animation-delay: 280ms; }
+.stagger > *:nth-child(6) { animation-delay: 340ms; }
+.stagger > *:nth-child(7) { animation-delay: 400ms; }
+.stagger > *:nth-child(8) { animation-delay: 460ms; }
+
+/* Reusable interactive surfaces */
+.ui-card {
+  background: #ffffff;
+  border: 1px solid #eee7e4;
+  border-radius: 1.25rem;
+  box-shadow: 0 8px 28px rgba(50, 34, 20, 0.05);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.28s ease, border-color 0.28s ease;
+}
+.ui-card:hover {
+  transform: translateY(-3px);
+  border-color: #d2c4bb;
+  box-shadow: 0 18px 42px rgba(50, 34, 20, 0.1);
+}
+
+.ui-btn-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #322214 0%, #4a3728 100%);
+  color: #ffffff;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease, filter 0.22s ease;
+}
+.ui-btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(50, 34, 20, 0.28);
+  filter: brightness(1.08);
+}
+.ui-btn-primary:active {
+  transform: translateY(0) scale(0.98);
+}
+.ui-btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -35%;
+  width: 32%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+  pointer-events: none;
+}
+.ui-btn-primary:hover::after {
+  animation: sheen 0.7s ease-out;
+}
+
+.ui-input {
+  border: 1px solid #d2c4bb;
+  background: #fff8f5;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.ui-input:focus {
+  outline: none;
+  border-color: #322214;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(50, 34, 20, 0.1);
+}
+
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid #8b6f56;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #eadfd5;
+  color: #322214;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-up,
-  .animate-fade-in,
-  .animate-slide-up,
-  .animate-pop,
-  .animate-shimmer,
-  .skeleton,
-  .animate-float-slow,
-  .animate-float-delayed {
-    animation: none !important;
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

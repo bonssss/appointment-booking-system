@@ -81,7 +81,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1.5 w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm text-[#1e1b1a] transition focus:border-[#322214] focus:bg-white focus:outline-none"
+              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-[#1e1b1a]"
             />
           </div>
 
@@ -108,14 +108,14 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="mt-1.5 w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm text-[#1e1b1a] transition focus:border-[#322214] focus:bg-white focus:outline-none"
+              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-[#1e1b1a]"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 w-full rounded-full bg-[#322214] py-3 text-sm font-semibold text-white transition hover:bg-[#4a3728] active:scale-[0.99] disabled:opacity-50"
+            className="ui-btn-primary mt-2 w-full rounded-full py-3 text-sm font-semibold disabled:opacity-50"
           >
             {submitting ? "Signing in..." : "Sign In →"}
           </button>
