@@ -1,5 +1,6 @@
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.DTOS.Availability;
+using AppointmentBooking.API.Extensions;
 using Dapper;
 
 namespace AppointmentBooking.API.Services.AvailabilityServices
@@ -86,6 +87,8 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
                   AND day_of_week = @DayOfWeek
                   AND start_local_time < @EndLocalTime
                   AND end_local_time > @StartLocalTime
+                  AND (@EffectiveFrom IS NULL OR effective_to IS NULL OR effective_to >= @EffectiveFrom)
+                  AND (@EffectiveTo IS NULL OR effective_from IS NULL OR effective_from <= @EffectiveTo)
                 LIMIT 1;
                 """;
 
@@ -94,7 +97,9 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
                 ProviderProfileId = providerId.Value,
                 request.DayOfWeek,
                 request.StartLocalTime,
-                request.EndLocalTime
+                request.EndLocalTime,
+                request.EffectiveFrom,
+                request.EffectiveTo
             });
 
             if (overlaps.HasValue)
@@ -130,6 +135,11 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
                 return (null, "EndLocalTime must be after StartLocalTime.", StatusCodes.Status400BadRequest);
             }
 
+            if (request.EffectiveFrom.HasValue && request.EffectiveTo.HasValue && request.EffectiveTo < request.EffectiveFrom)
+            {
+                return (null, "EffectiveTo must be on or after EffectiveFrom.", StatusCodes.Status400BadRequest);
+            }
+
             using var connection = _context.CreateConnection();
 
             const string ownerSql = """
@@ -159,6 +169,8 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
                   AND id <> @Id
                   AND start_local_time < @EndLocalTime
                   AND end_local_time > @StartLocalTime
+                  AND (@EffectiveFrom IS NULL OR effective_to IS NULL OR effective_to >= @EffectiveFrom)
+                  AND (@EffectiveTo IS NULL OR effective_from IS NULL OR effective_from <= @EffectiveTo)
                 LIMIT 1;
                 """;
 
@@ -168,7 +180,9 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
                 request.DayOfWeek,
                 Id = id,
                 request.StartLocalTime,
-                request.EndLocalTime
+                request.EndLocalTime,
+                request.EffectiveFrom,
+                request.EffectiveTo
             });
 
             if (overlaps.HasValue)
@@ -231,7 +245,9 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
 
         public async Task<(BlockedTimeDto? BlockedTime, string? Error, int StatusCode)> CreateBlockedTimeAsync(int userId, CreateBlockedTimeRequest request)
         {
-            if (request.EndAtUtc <= request.StartAtUtc)
+            var startAtUtc = request.StartAtUtc.ToUtc();
+            var endAtUtc = request.EndAtUtc.ToUtc();
+            if (endAtUtc <= startAtUtc)
             {
                 return (null, "EndAtUtc must be after StartAtUtc.", StatusCodes.Status400BadRequest);
             }
@@ -258,8 +274,8 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
             var created = await connection.QuerySingleAsync<BlockedTimeDto>(insertSql, new
             {
                 ProviderProfileId = providerId.Value,
-                StartAtUtc = DateTime.SpecifyKind(request.StartAtUtc, DateTimeKind.Utc),
-                EndAtUtc = DateTime.SpecifyKind(request.EndAtUtc, DateTimeKind.Utc),
+                StartAtUtc = startAtUtc,
+                EndAtUtc = endAtUtc,
                 Reason = request.Reason?.Trim(),
                 Now = DateTime.UtcNow
             });

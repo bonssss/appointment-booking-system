@@ -78,9 +78,13 @@ namespace AppointmentBooking.API.Services.AiServices
 
             await InsertMessageAsync(connection, conversationId, "user", request.Message.Trim());
 
+            // Read the most recent messages first, then restore chronological order
+            // for Gemini, which expects oldest -> newest.
             var history = (await connection.QueryAsync<AiChatMessageDto>(
-                "SELECT id, role, content, created_at_utc AS CreatedAtUtc FROM ai_messages WHERE conversation_id = @ConversationId ORDER BY created_at_utc ASC LIMIT 20;",
+                "SELECT id, role, content, created_at_utc AS CreatedAtUtc FROM ai_messages WHERE conversation_id = @ConversationId ORDER BY created_at_utc DESC LIMIT 20;",
                 new { ConversationId = conversationId })).ToList();
+
+            history.Reverse();
 
             var suggestions = new List<AiSuggestedSlotDto>();
             var apiKey = _configuration["Gemini:ApiKey"];
@@ -157,7 +161,7 @@ namespace AppointmentBooking.API.Services.AiServices
 
         private async Task<string?> RunGeminiConversationAsync(string apiKey, List<AiChatMessageDto> history, List<AiSuggestedSlotDto> suggestions)
         {
-            var model = _configuration["Gemini:Model"] ?? "gemini-3.5-flash-lite";
+            var model = _configuration["Gemini:Model"] ?? "gemini-2.5-flash";
             var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
 
             var client = _httpClientFactory.CreateClient();

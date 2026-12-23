@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using AppointmentBooking.API.DTOS.Auth;
+using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Services.AuthServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -79,6 +80,7 @@ namespace AppointmentBooking.API.Controllers
 
         [HttpGet("users/me")]
         [Authorize]
+        [DisableRateLimiting]
         [ProducesResponseType(typeof(UserDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -98,6 +100,23 @@ namespace AppointmentBooking.API.Controllers
             }
 
             return Ok(user);
+        }
+
+        [HttpPut("users/me")]
+        [Authorize]
+        [ProducesResponseType(typeof(UserDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> UpdateCurrentUser([FromBody] UpdateUserRequest request)
+        {
+            if (!User.TryGetUserId(out var userId))
+            {
+                return Unauthorized();
+            }
+
+            var (user, error, statusCode) = await _authServices.UpdateCurrentUserAsync(userId, request);
+            return user is null ? Problem(detail: error, statusCode: statusCode) : Ok(user);
         }
     }
 }

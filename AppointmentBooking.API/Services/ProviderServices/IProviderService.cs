@@ -7,6 +7,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
     {
         Task<PagedResponse<ProviderProfileDto>> GetProvidersAsync(string? search, int page, int pageSize);
         Task<ProviderProfileDto?> GetProviderByIdAsync(int id);
+        Task<ProviderProfileDto?> GetMyProfileAsync(int userId);
         Task<(ProviderProfileDto? Profile, string? Error, int StatusCode)> CreateProfileAsync(int userId, UpsertProviderProfileRequest request);
         Task<(ProviderProfileDto? Profile, string? Error, int StatusCode)> UpdateMyProfileAsync(int userId, UpsertProviderProfileRequest request);
     }

@@ -26,7 +26,7 @@ namespace AppointmentBooking.API.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Admin,Provider")]
+        [Authorize(Roles = "Admin")]
         [ProducesResponseType(typeof(ServiceCategoryDto), StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> CreateCategory([FromBody] CreateCategoryRequest request)

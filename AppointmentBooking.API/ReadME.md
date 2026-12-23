@@ -116,8 +116,11 @@ Pending ------> Confirmed ------> Completed
    +----------------------------> Rejected
    |
    +----------------------------> CancelledByCustomer
+   +----------------------------> CancelledByAdmin
 
 Confirmed ------> CancelledByCustomer
+Confirmed ------> CancelledByProvider
+Confirmed ------> CancelledByAdmin
 Confirmed ------> NoShow
 Confirmed ------> Rescheduled (prefer a new appointment or explicit history)
 ```

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Npgsql;
 
 namespace AppointmentBooking.API.Middleware
 {
@@ -26,6 +27,28 @@ namespace AppointmentBooking.API.Middleware
             try
             {
                 await _next(context);
+            }
+            catch (PostgresException ex) when (
+                ex.SqlState == PostgresErrorCodes.UniqueViolation ||
+                ex.SqlState == PostgresErrorCodes.ExclusionViolation)
+            {
+                _logger.LogWarning(ex, "Conflict processing {Method} {Path}", context.Request.Method, context.Request.Path);
+
+                var isDuplicate = ex.SqlState == PostgresErrorCodes.UniqueViolation;
+                context.Response.StatusCode = StatusCodes.Status409Conflict;
+                context.Response.ContentType = "application/problem+json";
+
+                var problem = new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = isDuplicate ? "Duplicate resource." : "Scheduling conflict.",
+                    Detail = isDuplicate
+                        ? "A record with the same unique value already exists. Please use a different value."
+                        : "The requested time overlaps an existing booking. Please choose a different time.",
+                    Instance = context.Request.Path
+                };
+
+                await context.Response.WriteAsJsonAsync(problem);
             }
             catch (Exception ex)
             {

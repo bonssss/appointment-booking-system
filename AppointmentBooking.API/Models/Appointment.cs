@@ -7,6 +7,7 @@ namespace AppointmentBooking.API.Models
         public const string Rejected = "Rejected";
         public const string CancelledByCustomer = "CancelledByCustomer";
         public const string CancelledByProvider = "CancelledByProvider";
+        public const string CancelledByAdmin = "CancelledByAdmin";
         public const string Completed = "Completed";
         public const string NoShow = "NoShow";
         public const string Rescheduled = "Rescheduled";

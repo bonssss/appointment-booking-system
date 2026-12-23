@@ -13,7 +13,12 @@ CREATE TABLE IF NOT EXISTS appointments (
     price_snapshot              NUMERIC(10, 2) NULL,
     start_at_utc                TIMESTAMPTZ NOT NULL,
     end_at_utc                  TIMESTAMPTZ NOT NULL CHECK (end_at_utc > start_at_utc),
-    status                      VARCHAR(40) NOT NULL,
+    status                      VARCHAR(40) NOT NULL
+        CONSTRAINT ck_appointments_status CHECK (status IN (
+            'Pending', 'Confirmed', 'Rejected',
+            'CancelledByCustomer', 'CancelledByProvider', 'CancelledByAdmin',
+            'Completed', 'NoShow', 'Rescheduled'
+        )),
     customer_note               TEXT NULL,
     created_at_utc              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at_utc              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -26,6 +31,19 @@ CREATE TABLE IF NOT EXISTS appointments (
 );
 
 CREATE INDEX IF NOT EXISTS ix_appointments_customer ON appointments (customer_user_id, start_at_utc DESC);
+-- Existing installations created before this constraint need it added explicitly.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_appointments_status') THEN
+        ALTER TABLE appointments
+            ADD CONSTRAINT ck_appointments_status CHECK (status IN (
+                'Pending', 'Confirmed', 'Rejected',
+                'CancelledByCustomer', 'CancelledByProvider', 'CancelledByAdmin',
+                'Completed', 'NoShow', 'Rescheduled'
+            ));
+    END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS ix_appointments_provider ON appointments (provider_profile_id, start_at_utc);
 
 CREATE TABLE IF NOT EXISTS appointment_status_history (
