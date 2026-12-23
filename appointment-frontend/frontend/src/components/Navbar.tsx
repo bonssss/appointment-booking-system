@@ -32,12 +32,13 @@ export function Navbar() {
         : "text-[#4e453e] hover:bg-[#f3ecea] hover:text-[#322214]"
     }`;
 
+  // Match the post-login destination used by the login page.
   const dashboardHref =
     user?.role === "Admin"
       ? "/admin"
       : user?.role === "Provider"
         ? "/provider"
-        : "/appointments";
+        : "/providers";
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 px-4 pt-4 sm:px-6">
@@ -49,9 +50,13 @@ export function Navbar() {
         <div className="flex items-center gap-6">
           <Link
             href="/"
+            aria-label="Appointly home"
             className="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-[#322214]"
           >
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#eadfd5] text-[#322214]">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#eadfd5] text-[#322214]"
+            >
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -72,16 +77,28 @@ export function Navbar() {
           <nav className="hidden items-center gap-1 md:flex">
             {(!mounted || !user || user.role === "Customer") && (
               <>
-                <Link href="/providers" className={linkClass("/providers")}>
+                <Link
+                  href="/providers"
+                  aria-current={pathname === "/providers" ? "page" : undefined}
+                  className={linkClass("/providers")}
+                >
                   Providers
                 </Link>
-                <Link href="/ai-assistant" className={linkClass("/ai-assistant")}>
+                <Link
+                  href="/ai-assistant"
+                  aria-current={pathname === "/ai-assistant" ? "page" : undefined}
+                  className={linkClass("/ai-assistant")}
+                >
                   AI Assistant
                 </Link>
               </>
             )}
             {mounted && user && (
-              <Link href={dashboardHref} className={linkClass(dashboardHref)}>
+              <Link
+                href={dashboardHref}
+                aria-current={pathname === dashboardHref ? "page" : undefined}
+                className={linkClass(dashboardHref)}
+              >
                 Dashboard
               </Link>
             )}

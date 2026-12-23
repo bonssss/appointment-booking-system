@@ -10,6 +10,20 @@ import type {
   ServiceDto,
 } from "@/types/api";
 
+/** The API caps pageSize at 100, so walk every page to get the complete set. */
+async function fetchAllPages<T>(
+  buildUrl: (page: number, pageSize: number) => string
+): Promise<T[]> {
+  const pageSize = 100;
+  const first = await apiFetch<PagedResponse<T>>(buildUrl(1, pageSize));
+  const items = [...first.items];
+  for (let page = 2; page <= Math.max(1, first.totalPages); page += 1) {
+    const next = await apiFetch<PagedResponse<T>>(buildUrl(page, pageSize));
+    items.push(...next.items);
+  }
+  return items;
+}
+
 export default function ProvidersPage() {
   const [providers, setProviders] = useState<ProviderProfileDto[]>([]);
   const [categories, setCategories] = useState<ServiceCategoryDto[]>([]);
@@ -32,40 +46,78 @@ export default function ProvidersPage() {
     setLoading(true);
     setError(null);
 
+    const pageSize = 12;
+
     const load = async () => {
       try {
-        const query = new URLSearchParams({
-          page: String(page),
-          pageSize: "12",
-        });
-        if (search.trim()) query.set("search", search.trim());
-
-        const [provRes, svcRes] = await Promise.all([
-          apiFetch<PagedResponse<ProviderProfileDto>>(
-            `/api/v1/providers?${query.toString()}`
-          ),
-          apiFetch<PagedResponse<ServiceDto>>(
-            `/api/v1/services?page=1&pageSize=50${
-              selectedCategory ? `&categoryId=${selectedCategory}` : ""
-            }${search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ""}`
-          ),
-        ]);
-
-        if (!active) return;
-
         if (selectedCategory) {
-          const matchingProviderIds = new Set(
-            svcRes.items.map((s) => s.providerProfileId)
+          // A category filter must consider ALL services in that category and
+          // ALL providers, otherwise valid providers are dropped and the page
+          // count is wrong. Filter and paginate the resulting set client-side.
+          const categoryServices = await fetchAllPages<ServiceDto>(
+            (page, size) =>
+              `/api/v1/services?page=${page}&pageSize=${size}&categoryId=${selectedCategory}`
           );
-          setProviders(
-            provRes.items.filter((p) => matchingProviderIds.has(p.id))
-          );
-        } else {
-          setProviders(provRes.items);
-        }
+          if (!active) return;
 
-        setServices(svcRes.items);
-        setTotalPages(Math.max(1, provRes.totalPages));
+          const matchingProviderIds = new Set(
+            categoryServices.map((service) => service.providerProfileId)
+          );
+          const allProviders = await fetchAllPages<ProviderProfileDto>(
+            (page, size) => `/api/v1/providers?page=${page}&pageSize=${size}`
+          );
+          if (!active) return;
+
+          const query = search.trim().toLowerCase();
+          let matched = allProviders.filter((provider) =>
+            matchingProviderIds.has(provider.id)
+          );
+          if (query) {
+            matched = matched.filter(
+              (provider) =>
+                provider.displayName.toLowerCase().includes(query) ||
+                categoryServices.some(
+                  (service) =>
+                    service.providerProfileId === provider.id &&
+                    service.name.toLowerCase().includes(query)
+                )
+            );
+          }
+
+          const total = Math.max(1, Math.ceil(matched.length / pageSize));
+          const currentPage = Math.min(Math.max(page, 1), total);
+          if (currentPage !== page) setPage(currentPage);
+
+          setProviders(
+            matched.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+          );
+          setServices(categoryServices);
+          setTotalPages(total);
+        } else {
+          const query = new URLSearchParams({
+            page: String(page),
+            pageSize: String(pageSize),
+          });
+          if (search.trim()) query.set("search", search.trim());
+
+          const [provRes, svcRes] = await Promise.all([
+            apiFetch<PagedResponse<ProviderProfileDto>>(
+              `/api/v1/providers?${query.toString()}`
+            ),
+            apiFetch<PagedResponse<ServiceDto>>(
+              `/api/v1/services?page=1&pageSize=50${
+                search.trim()
+                  ? `&search=${encodeURIComponent(search.trim())}`
+                  : ""
+              }`
+            ),
+          ]);
+
+          if (!active) return;
+          setProviders(provRes.items);
+          setServices(svcRes.items);
+          setTotalPages(Math.max(1, provRes.totalPages));
+        }
       } catch (err) {
         if (!active) return;
         setError(
@@ -108,6 +160,7 @@ export default function ProvidersPage() {
                 setSearch(e.target.value);
               }}
               placeholder="Search providers or services..."
+              aria-label="Search providers or services"
               className="w-full rounded-full border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm text-[#1e1b1a] focus:border-[#322214] focus:bg-white focus:outline-none"
             />
           </div>
@@ -122,7 +175,8 @@ export default function ProvidersPage() {
                 setSelectedCategory(null);
                 setPage(1);
               }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              aria-pressed={selectedCategory === null}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-sm ${
                 selectedCategory === null
                   ? "bg-[#322214] text-white"
                   : "bg-[#f3ecea] text-[#4e453e] hover:bg-[#eadfd5]"
@@ -138,7 +192,8 @@ export default function ProvidersPage() {
                   setSelectedCategory(cat.id);
                   setPage(1);
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                aria-pressed={selectedCategory === cat.id}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-sm ${
                   selectedCategory === cat.id
                     ? "bg-[#322214] text-white"
                     : "bg-[#f3ecea] text-[#4e453e] hover:bg-[#eadfd5]"
@@ -152,7 +207,10 @@ export default function ProvidersPage() {
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
+        <div
+          role="alert"
+          className="animate-fade-in rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
@@ -179,7 +237,7 @@ export default function ProvidersPage() {
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {providers.map((provider) => {
+          {providers.map((provider, index) => {
             const providerServices = services.filter(
               (s) => s.providerProfileId === provider.id
             );
@@ -187,7 +245,8 @@ export default function ProvidersPage() {
             return (
               <div
                 key={provider.id}
-                className="landing-card-shadow flex flex-col justify-between rounded-3xl border border-[#eee7e4] bg-white p-6 transition-all duration-300 hover:-translate-y-1"
+                style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
+                className="landing-card-shadow animate-fade-up flex flex-col justify-between rounded-3xl border border-[#eee7e4] bg-white p-6 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">

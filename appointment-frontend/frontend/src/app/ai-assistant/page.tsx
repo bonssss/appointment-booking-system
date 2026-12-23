@@ -15,6 +15,7 @@ interface ChatEntry {
   role: "user" | "assistant";
   content: string;
   suggestions?: AiSuggestedSlotDto[];
+  usedFallback?: boolean;
 }
 
 export default function AiAssistantPage() {
@@ -68,6 +69,7 @@ export default function AiAssistantPage() {
           role: "assistant",
           content: res.reply,
           suggestions: res.suggestions,
+          usedFallback: res.usedFallback,
         },
       ]);
     } catch (err) {
@@ -147,12 +149,19 @@ export default function AiAssistantPage() {
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="animate-fade-in rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
       {bookingMsg && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-pop rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
           {bookingMsg}{" "}
           <Link href="/appointments" className="font-semibold underline">
             View My Appointments →
@@ -162,7 +171,12 @@ export default function AiAssistantPage() {
 
       {/* Chat Thread */}
       <div className="landing-card-shadow space-y-4 rounded-3xl border border-[#eee7e4] bg-white p-6">
-        <div className="max-h-[460px] space-y-4 overflow-y-auto pr-1">
+        <div
+          role="log"
+          aria-live="polite"
+          aria-label="Conversation with the AI assistant"
+          className="max-h-[460px] space-y-4 overflow-y-auto pr-1"
+        >
           {messages.map((m) => (
             <div
               key={m.id}
@@ -178,6 +192,12 @@ export default function AiAssistantPage() {
                 }`}
               >
                 {m.content}
+                {m.role === "assistant" && m.usedFallback && (
+                  <p className="animate-fade-in mt-2 border-t border-[#e6ddd6] pt-2 text-[11px] italic text-[#8a7a6b]">
+                    Used keyword search fallback — live AI search was
+                    unavailable.
+                  </p>
+                )}
               </div>
 
               {m.suggestions && m.suggestions.length > 0 && (
@@ -237,6 +257,7 @@ export default function AiAssistantPage() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="e.g. Find a consultation tomorrow morning..."
+            aria-label="Message the AI assistant"
             className="flex-1 rounded-full border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm focus:border-[#322214] focus:bg-white focus:outline-none"
           />
           <button

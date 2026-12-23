@@ -20,13 +20,13 @@
 @theme inline {
   --color-background: var(--landing-surface);
   --color-foreground: var(--landing-on-surface);
-  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 body {
   background-color: var(--landing-surface);
   color: var(--landing-on-surface);
-  font-family: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -60,6 +60,46 @@ body {
   }
 }
 
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
 @keyframes floatSlow {
   0%,
   100% {
@@ -74,10 +114,46 @@ body {
   animation: fadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.animate-fade-in {
+  animation: fadeIn 0.4s ease-out both;
+}
+
+.animate-slide-up {
+  animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-pop {
+  animation: pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-shimmer {
+  animation: shimmer 1.4s linear infinite;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #eee7e4 25%, #f9f2ef 50%, #eee7e4 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 0.75rem;
+}
+
 .animate-float-slow {
   animation: floatSlow 4.5s ease-in-out infinite;
 }
 
 .animate-float-delayed {
   animation: floatSlow 5.2s ease-in-out 0.8s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-in,
+  .animate-slide-up,
+  .animate-pop,
+  .animate-shimmer,
+  .skeleton,
+  .animate-float-slow,
+  .animate-float-delayed {
+    animation: none !important;
+  }
 }

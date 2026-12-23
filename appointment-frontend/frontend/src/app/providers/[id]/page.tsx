@@ -43,6 +43,9 @@ export default function ProviderDetailPage() {
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [servicesError, setServicesError] = useState<string | null>(null);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [reviewsError, setReviewsError] = useState<string | null>(null);
 
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -51,52 +54,100 @@ export default function ProviderDetailPage() {
   }, []);
 
   useEffect(() => {
-    if (!Number.isFinite(providerId)) return;
+    if (!Number.isFinite(providerId)) {
+      setError("Invalid provider link.");
+      setLoading(false);
+      return;
+    }
+
     let active = true;
     setLoading(true);
+    setError(null);
+    setServicesError(null);
+    setScheduleError(null);
+    setReviewsError(null);
+    setProvider(null);
+    setServices([]);
+    setSchedule(null);
+    setReviews(null);
+    setSelectedServiceId(null);
+    setSelectedSlot(null);
 
-    Promise.all([
-      apiFetch<ProviderProfileDto>(`/api/v1/providers/${providerId}`),
-      apiFetch<PagedResponse<ServiceDto>>(
-        `/api/v1/services?providerId=${providerId}&page=1&pageSize=50`
-      ),
-      apiFetch<ProviderScheduleDto>(
-        `/api/v1/providers/${providerId}/availability`
-      ),
-      apiFetch<ProviderReviewsResponse>(
-        `/api/v1/providers/${providerId}/reviews?page=1&pageSize=10`
-      ),
-    ])
-      .then(([prov, svcRes, sched, rev]) => {
+    const loadProvider = async () => {
+      try {
+        // The profile is critical: render the page (or a real error) from it.
+        const profile = await apiFetch<ProviderProfileDto>(
+          `/api/v1/providers/${providerId}`
+        );
         if (!active) return;
-        setProvider(prov);
-        setServices(svcRes.items);
-        if (svcRes.items.length > 0) {
-          setSelectedServiceId(svcRes.items[0].id);
-        }
-        setSchedule(sched);
-        setReviews(rev);
-      })
-      .catch((err) => {
+        setProvider(profile);
+      } catch (err) {
         if (!active) return;
         setError(
           err instanceof ApiError ? err.message : "Failed to load provider."
         );
-      })
-      .finally(() => {
+        return;
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+
+      // Everything below is optional and loads independently, so a failed
+      // reviews/schedule request never turns into "Provider not found".
+      apiFetch<PagedResponse<ServiceDto>>(
+        `/api/v1/services?providerId=${providerId}&page=1&pageSize=50`
+      )
+        .then((res) => {
+          if (!active) return;
+          setServices(res.items);
+          if (res.items.length > 0) setSelectedServiceId(res.items[0].id);
+        })
+        .catch((err) => {
+          if (active) {
+            setServicesError(
+              err instanceof ApiError
+                ? err.message
+                : "Failed to load services."
+            );
+          }
+        });
+
+      apiFetch<ProviderScheduleDto>(
+        `/api/v1/providers/${providerId}/availability`
+      )
+        .then((res) => {
+          if (active) setSchedule(res);
+        })
+        .catch((err) => {
+          if (active) {
+            setScheduleError(
+              err instanceof ApiError
+                ? err.message
+                : "Failed to load availability."
+            );
+          }
+        });
+
+      apiFetch<ProviderReviewsResponse>(
+        `/api/v1/providers/${providerId}/reviews?page=1&pageSize=10`
+      )
+        .then((res) => {
+          if (active) setReviews(res);
+        })
+        .catch((err) => {
+          if (active) {
+            setReviewsError(
+              err instanceof ApiError ? err.message : "Failed to load reviews."
+            );
+          }
+        });
+    };
+
+    void loadProvider();
 
     return () => {
       active = false;
     };
   }, [providerId]);
-
-  useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    setTodayDate(today);
-    setSelectedDate(today);
-  }, []);
 
   useEffect(() => {
     if (!selectedServiceId || !selectedDate || !Number.isFinite(providerId)) {
@@ -177,13 +228,13 @@ export default function ProviderDetailPage() {
 
   if (!provider) {
     return (
-      <div className="rounded-3xl border border-[#eee7e4] bg-white p-10 text-center">
-        <p className="text-lg font-semibold text-[#322214]">
-          Provider not found
+      <div className="mx-auto max-w-lg space-y-4 rounded-3xl border border-[#eee7e4] bg-white p-10 text-center">
+        <p role="alert" className="text-lg font-semibold text-[#322214]">
+          {error ?? "Provider not found"}
         </p>
         <Link
           href="/providers"
-          className="mt-4 inline-block rounded-full bg-[#322214] px-5 py-2 text-sm font-semibold text-white"
+          className="inline-block rounded-full bg-[#322214] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#4a3728] hover:shadow-lg"
         >
           Back to Directory
         </Link>
@@ -250,12 +301,19 @@ export default function ProviderDetailPage() {
           </h2>
 
           {error && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div
+              role="alert"
+              className="animate-fade-in rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
               {error}
             </div>
           )}
           {successMsg && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <div
+              role="status"
+              aria-live="polite"
+              className="animate-pop rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+            >
               {successMsg}{" "}
               <Link href="/appointments" className="font-semibold underline">
                 View My Appointments →
@@ -265,23 +323,37 @@ export default function ProviderDetailPage() {
 
           {/* Step 1: Service */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#705a49]">
+            <p
+              id="service-step-label"
+              className="block text-xs font-semibold uppercase tracking-wider text-[#705a49]"
+            >
               1. Choose Service
-            </label>
+            </p>
+            {servicesError && (
+              <p role="alert" className="mt-2 text-sm text-red-700">
+                {servicesError}
+              </p>
+            )}
             {services.length === 0 ? (
               <p className="mt-2 text-sm text-[#4e453e]">
                 This provider has not published any active services yet.
               </p>
             ) : (
-              <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
-                {services.map((svc) => {
+              <div
+                role="group"
+                aria-labelledby="service-step-label"
+                className="mt-2.5 grid gap-3 sm:grid-cols-2"
+              >
+                {services.map((svc, index) => {
                   const active = svc.id === selectedServiceId;
                   return (
                     <button
                       key={svc.id}
                       type="button"
                       onClick={() => setSelectedServiceId(svc.id)}
-                      className={`rounded-2xl border p-4 text-left transition ${
+                      aria-pressed={active}
+                      style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+                      className={`animate-fade-up rounded-2xl border p-4 text-left transition hover:shadow-lg ${
                         active
                           ? "border-[#322214] bg-[#eadfd5]/60"
                           : "border-[#eee7e4] bg-[#fff8f5] hover:border-[#d2c4bb]"
@@ -308,10 +380,14 @@ export default function ProviderDetailPage() {
           {/* Step 2: Date */}
           {services.length > 0 && (
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#705a49]">
+              <label
+                htmlFor="booking-date"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#705a49]"
+              >
                 2. Select Date
               </label>
               <input
+                id="booking-date"
                 type="date"
                 value={selectedDate}
                 min={todayDate}
@@ -324,9 +400,12 @@ export default function ProviderDetailPage() {
           {/* Step 3: Available Slots */}
           {services.length > 0 && (
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#705a49]">
+              <p
+                id="slot-step-label"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#705a49]"
+              >
                 3. Pick an Available Time ({provider.timeZoneId})
-              </label>
+              </p>
               {loadingSlots ? (
                 <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {[1, 2, 3, 4].map((n) => (
@@ -341,7 +420,11 @@ export default function ProviderDetailPage() {
                   No open slots available on {selectedDate}. Try another date.
                 </p>
               ) : (
-                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div
+                  role="group"
+                  aria-labelledby="slot-step-label"
+                  className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                >
                   {slots.map((slot) => {
                     const isSelected =
                       selectedSlot?.startAtUtc === slot.startAtUtc;
@@ -354,7 +437,8 @@ export default function ProviderDetailPage() {
                         key={slot.startAtUtc}
                         type="button"
                         onClick={() => setSelectedSlot(slot)}
-                        className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition active:scale-[0.98] ${
+                        aria-pressed={isSelected}
+                        className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition hover:shadow-lg active:scale-[0.98] ${
                           isSelected
                             ? "border-[#322214] bg-[#322214] text-white shadow-sm"
                             : "border-[#d2c4bb] bg-[#fff8f5] text-[#322214] hover:bg-[#eadfd5]"
@@ -387,7 +471,14 @@ export default function ProviderDetailPage() {
                 </span>
               </div>
 
+              <label
+                htmlFor="customer-note"
+                className="block text-xs font-semibold text-[#705a49]"
+              >
+                Note for the provider (optional)
+              </label>
               <textarea
+                id="customer-note"
                 rows={2}
                 value={customerNote}
                 onChange={(e) => setCustomerNote(e.target.value)}
@@ -417,7 +508,11 @@ export default function ProviderDetailPage() {
             <h3 className="text-base font-semibold text-[#322214]">
               Weekly Working Hours
             </h3>
-            {schedule && schedule.weeklyAvailability.length > 0 ? (
+            {scheduleError ? (
+              <p role="alert" className="mt-3 text-xs text-red-700">
+                {scheduleError}
+              </p>
+            ) : schedule && schedule.weeklyAvailability.length > 0 ? (
               <ul className="mt-4 space-y-2 text-sm">
                 {schedule.weeklyAvailability.map((w) => (
                   <li
@@ -445,7 +540,11 @@ export default function ProviderDetailPage() {
             <h3 className="text-base font-semibold text-[#322214]">
               Customer Reviews
             </h3>
-            {reviews && reviews.items.length > 0 ? (
+            {reviewsError ? (
+              <p role="alert" className="mt-3 text-xs text-red-700">
+                {reviewsError}
+              </p>
+            ) : reviews && reviews.items.length > 0 ? (
               <div className="mt-4 space-y-3">
                 {reviews.items.map((r) => (
                   <div

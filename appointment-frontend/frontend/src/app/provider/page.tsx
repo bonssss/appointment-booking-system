@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ActivityTrendChart,
+  buildDailyTrend,
   MiniSparkline,
   StatusDonutChart,
 } from "@/components/DashboardCharts";
@@ -13,9 +14,11 @@ import { useAuth } from "@/context/AuthContext";
 import { apiFetch, ApiError } from "@/lib/api";
 import type {
   AppointmentDto,
+  BlockedTimeDto,
   NotificationDto,
   PagedResponse,
   ProviderProfileDto,
+  ProviderScheduleDto,
   ServiceCategoryDto,
   ServiceDto,
   WeeklyAvailabilityDto,
@@ -33,6 +36,52 @@ const DAYS = [
 
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
+/** Validate a time zone; return null for missing/invalid ids so callers fall back. */
+function safeTimeZone(timeZoneId?: string | null): string | null {
+  if (!timeZoneId) return null;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timeZoneId });
+    return timeZoneId;
+  } catch {
+    return null;
+  }
+}
+
+/** Calendar date (yyyy-mm-dd) of an instant in the requested zone (or local). */
+function dateKeyInZone(date: Date, timeZoneId: string | null): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timeZoneId ?? undefined,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+/** Normalize a serialized time value ("09:00:00", "09:00") to "HH:mm:ss". */
+function timeInputValue(value: string | null | undefined): string {
+  if (!value) return "09:00:00";
+  const m = value.match(/^(\d{2}:\d{2}(?::\d{2})?)/);
+  if (!m) return "09:00:00";
+  return m[1].length === 5 ? `${m[1]}:00` : m[1];
+}
+
+/** Hour (0-23) of an instant in the requested zone (or local). */
+function hourInZone(date: Date, timeZoneId: string | null): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timeZoneId ?? undefined,
+    hour: "numeric",
+    hour12: false,
+  }).formatToParts(date);
+  const value = parts.find((item) => item.type === "hour")?.value;
+  const hour = value == null ? Number.NaN : Number(value);
+  if (!Number.isFinite(hour)) return date.getHours();
+  // Some locales report 24 for midnight.
+  return hour === 24 ? 0 : hour;
+}
+
 export default function ProviderPortalPage() {
   const { user, isLoading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState("overview");
@@ -45,6 +94,24 @@ export default function ProviderPortalPage() {
   const [categories, setCategories] = useState<ServiceCategoryDto[]>([]);
   const [myServices, setMyServices] = useState<ServiceDto[]>([]);
   const [myProfile, setMyProfile] = useState<ProviderProfileDto | null>(null);
+  const [schedule, setSchedule] = useState<ProviderScheduleDto | null>(null);
+
+  // Service edit state
+  const [editingServiceId, setEditingServiceId] = useState<number | null>(null);
+  const [editSvcCategoryId, setEditSvcCategoryId] = useState<number>(1);
+  const [editSvcName, setEditSvcName] = useState("");
+  const [editSvcDuration, setEditSvcDuration] = useState<number>(30);
+  const [editSvcPrice, setEditSvcPrice] = useState("");
+
+  // Availability edit state
+  const [editingAvailId, setEditingAvailId] = useState<number | null>(null);
+  const [editingAvail, setEditingAvail] = useState<WeeklyAvailabilityDto | null>(null);
+  const [editAvailDay, setEditAvailDay] = useState<number>(1);
+  const [editAvailStart, setEditAvailStart] = useState("09:00:00");
+  const [editAvailEnd, setEditAvailEnd] = useState("17:00:00");
+
+  // Blocked time deletion
+  const [blockTargets, setBlockTargets] = useState<BlockedTimeDto[]>([]);
 
   const [displayName, setDisplayName] = useState("");
   const [description, setDescription] = useState("");
@@ -67,19 +134,19 @@ export default function ProviderPortalPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [dataLoading, setDataLoading] = useState(true);
 
   const loadPortalData = useCallback(async () => {
     if (!user) return;
+    setDataLoading(true);
+    setError(null);
     try {
-      const [appts, cats, provs, notifs] = await Promise.all([
+      const [appts, cats, notifs] = await Promise.all([
         apiFetch<PagedResponse<AppointmentDto>>(
           "/api/v1/provider/appointments?page=1&pageSize=50",
           { auth: true }
         ),
         apiFetch<ServiceCategoryDto[]>("/api/v1/service-categories"),
-        apiFetch<PagedResponse<ProviderProfileDto>>(
-          "/api/v1/providers?page=1&pageSize=100"
-        ),
         apiFetch<PagedResponse<NotificationDto>>(
           "/api/v1/notifications?page=1&pageSize=5",
           { auth: true }
@@ -91,7 +158,20 @@ export default function ProviderPortalPage() {
       setNotifications(notifs.items);
       if (cats.length > 0) setSvcCategoryId(cats[0].id);
 
-      const mine = provs.items.find((p) => p.userId === user.id) ?? null;
+      // Dedicated endpoint: no more scanning of the first 100 public providers.
+      // A 404 simply means the user has not created a profile yet.
+      let mine: ProviderProfileDto | null = null;
+      try {
+        mine = await apiFetch<ProviderProfileDto>("/api/v1/providers/me", {
+          auth: true,
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          mine = null;
+        } else {
+          throw err;
+        }
+      }
       setMyProfile(mine);
       if (mine) {
         setDisplayName(mine.displayName);
@@ -104,11 +184,26 @@ export default function ProviderPortalPage() {
           `/api/v1/services?providerId=${mine.id}&page=1&pageSize=50`
         );
         setMyServices(svcs.items);
+
+        try {
+          const sched = await apiFetch<ProviderScheduleDto>(
+            `/api/v1/providers/${mine.id}/availability`,
+            { auth: true }
+          );
+          setSchedule(sched);
+          setBlockTargets(sched.blockedTimes);
+        } catch {
+          // Schedule is supplementary; ignore load failures here.
+        }
+      } else {
+        setMyServices([]);
       }
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Failed to load provider portal."
       );
+    } finally {
+      setDataLoading(false);
     }
   }, [user]);
 
@@ -151,49 +246,163 @@ export default function ProviderPortalPage() {
     }
   };
 
-  const handleCreateService = async (e: FormEvent) => {
+  const startEditService = (s: ServiceDto) => {
+    setEditingServiceId(s.id);
+    setEditSvcCategoryId(s.serviceCategoryId);
+    setEditSvcName(s.name);
+    setEditSvcDuration(s.durationMinutes);
+    setEditSvcPrice(s.price != null ? String(s.price) : "");
+    setError(null);
+    setFeedback(null);
+  };
+
+  const cancelEditService = () => {
+    setEditingServiceId(null);
+    setEditSvcName("");
+    setEditSvcPrice("");
+  };
+
+  const handleSubmitService = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setFeedback(null);
     try {
-      await apiFetch<ServiceDto>("/api/v1/services", {
-        method: "POST",
-        auth: true,
-        body: JSON.stringify({
-          serviceCategoryId: svcCategoryId,
-          name: svcName,
-          durationMinutes: svcDuration,
-          price: svcPrice ? Number(svcPrice) : null,
-        }),
-      });
-      setSvcName("");
-      setSvcPrice("");
-      setFeedback("Service published.");
+      if (editingServiceId != null) {
+        await apiFetch<ServiceDto>(`/api/v1/services/${editingServiceId}`, {
+          method: "PUT",
+          auth: true,
+          body: JSON.stringify({
+            serviceCategoryId: editSvcCategoryId,
+            name: editSvcName,
+            durationMinutes: editSvcDuration,
+            price: editSvcPrice ? Number(editSvcPrice) : null,
+            isActive: true,
+          }),
+        });
+        setEditingServiceId(null);
+        setFeedback("Service updated.");
+      } else {
+        await apiFetch<ServiceDto>("/api/v1/services", {
+          method: "POST",
+          auth: true,
+          body: JSON.stringify({
+            serviceCategoryId: svcCategoryId,
+            name: svcName,
+            durationMinutes: svcDuration,
+            price: svcPrice ? Number(svcPrice) : null,
+          }),
+        });
+        setSvcName("");
+        setSvcPrice("");
+        setFeedback("Service published.");
+      }
       await loadPortalData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to add service.");
+      setError(err instanceof ApiError ? err.message : "Failed to save service.");
     }
   };
 
-  const handleAddAvailability = async (e: FormEvent) => {
+  const handleDeleteService = async (id: number) => {
+    if (!window.confirm("Delete this service? This cannot be undone.")) return;
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch<void>(`/api/v1/services/${id}`, {
+        method: "DELETE",
+        auth: true,
+      });
+      if (editingServiceId === id) cancelEditService();
+      setFeedback("Service deleted.");
+      await loadPortalData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to delete service.");
+    }
+  };
+
+  const startEditAvailability = (w: WeeklyAvailabilityDto) => {
+    setEditingAvailId(w.id);
+    setEditingAvail(w);
+    setEditAvailDay(w.dayOfWeek);
+    setEditAvailStart(timeInputValue(w.startLocalTime));
+    setEditAvailEnd(timeInputValue(w.endLocalTime));
+    setError(null);
+    setFeedback(null);
+  };
+
+  const cancelEditAvailability = () => {
+    setEditingAvailId(null);
+    setEditingAvail(null);
+  };
+
+  const handleSubmitAvailability = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setFeedback(null);
     try {
-      await apiFetch<WeeklyAvailabilityDto>("/api/v1/availability", {
-        method: "POST",
-        auth: true,
-        body: JSON.stringify({
-          dayOfWeek: availDay,
-          startLocalTime: availStart,
-          endLocalTime: availEnd,
-        }),
-      });
-      setFeedback(`Added weekly hours for ${DAYS[availDay]}.`);
+      if (editingAvailId != null && editingAvail) {
+        const payload: Record<string, unknown> = {
+          dayOfWeek: editAvailDay,
+          startLocalTime: editAvailStart,
+          endLocalTime: editAvailEnd,
+        };
+        if (editingAvail.effectiveFrom) payload.effectiveFrom = editingAvail.effectiveFrom;
+        if (editingAvail.effectiveTo) payload.effectiveTo = editingAvail.effectiveTo;
+        await apiFetch<WeeklyAvailabilityDto>(`/api/v1/availability/${editingAvailId}`, {
+          method: "PUT",
+          auth: true,
+          body: JSON.stringify(payload),
+        });
+        setFeedback("Availability updated.");
+      } else {
+        await apiFetch<WeeklyAvailabilityDto>("/api/v1/availability", {
+          method: "POST",
+          auth: true,
+          body: JSON.stringify({
+            dayOfWeek: availDay,
+            startLocalTime: availStart,
+            endLocalTime: availEnd,
+          }),
+        });
+        setFeedback(`Added weekly hours for ${DAYS[availDay]}.`);
+      }
+      await loadPortalData();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Failed to add availability."
+        err instanceof ApiError ? err.message : "Failed to save availability."
       );
+    }
+  };
+
+  const handleDeleteAvailability = async (id: number) => {
+    if (!window.confirm("Delete this availability window?")) return;
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch<void>(`/api/v1/availability/${id}`, {
+        method: "DELETE",
+        auth: true,
+      });
+      if (editingAvailId === id) cancelEditAvailability();
+      setFeedback("Availability window removed.");
+      await loadPortalData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to delete availability.");
+    }
+  };
+
+  const handleDeleteBlockedTime = async (id: number) => {
+    if (!window.confirm("Delete this blocked period?")) return;
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch<void>(`/api/v1/blocked-times/${id}`, {
+        method: "DELETE",
+        auth: true,
+      });
+      setFeedback("Blocked period deleted.");
+      await loadPortalData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to delete blocked period.");
     }
   };
 
@@ -226,6 +435,16 @@ export default function ProviderPortalPage() {
     id: number,
     action: "confirm" | "reject" | "complete" | "no-show" | "cancel"
   ) => {
+    const confirmation: Partial<
+      Record<typeof action, string>
+    > = {
+      reject: "Reject this appointment?",
+      "no-show": "Mark this appointment as a no-show?",
+      cancel: "Cancel this appointment?",
+    };
+    if (confirmation[action] && !window.confirm(confirmation[action])) {
+      return;
+    }
     setError(null);
     setFeedback(null);
     try {
@@ -256,15 +475,70 @@ export default function ProviderPortalPage() {
   const pendingCount = appointments.filter((a) => a.status === "Pending").length;
   const completedCount = appointments.filter((a) => a.status === "Completed").length;
 
+  const providerTimeZone = useMemo(
+    () => safeTimeZone(myProfile?.timeZoneId),
+    [myProfile?.timeZoneId]
+  );
+
+  // Work out "today" in the provider's own zone, then move by whole days.
+  const targetDateKey = useMemo(() => {
+    const todayKey = dateKeyInZone(new Date(), providerTimeZone);
+    const [year, month, day] = todayKey.split("-").map(Number);
+    if (!year || !month || !day) return "";
+    const date = new Date(Date.UTC(year, month - 1, day + selectedDayOffset));
+    return date.toISOString().slice(0, 10);
+  }, [selectedDayOffset, providerTimeZone]);
+
   const targetDateLabel = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + selectedDayOffset);
-    return d.toLocaleDateString(undefined, {
+    const [year, month, day] = targetDateKey.split("-").map(Number);
+    if (!year || !month || !day) return "Selected day";
+    return new Date(year, month - 1, day).toLocaleDateString(undefined, {
       weekday: "short",
       month: "short",
       day: "numeric",
     });
-  }, [selectedDayOffset]);
+  }, [targetDateKey]);
+
+  // The schedule grid/list must reflect the selected day, not every appointment.
+  const dayAppointments = useMemo(
+    () =>
+      filteredAppointments.filter(
+        (appointment) =>
+          dateKeyInZone(new Date(appointment.startAtUtc), providerTimeZone) ===
+          targetDateKey
+      ),
+    [filteredAppointments, providerTimeZone, targetDateKey]
+  );
+
+  // Real series for the sparklines and the activity trend.
+  const appointmentTrend = useMemo(
+    () => buildDailyTrend(appointments.map((a) => a.startAtUtc)),
+    [appointments]
+  );
+  const confirmedTrend = useMemo(
+    () =>
+      buildDailyTrend(
+        appointments
+          .filter((a) => a.status === "Confirmed")
+          .map((a) => a.startAtUtc)
+      ),
+    [appointments]
+  );
+  const pendingTrend = useMemo(
+    () =>
+      buildDailyTrend(
+        appointments
+          .filter((a) => a.status === "Pending")
+          .map((a) => a.startAtUtc)
+      ),
+    [appointments]
+  );
+  const serviceTrend = useMemo(
+    () => buildDailyTrend(myServices.map((s) => s.createdAtUtc)),
+    [myServices]
+  );
+
+  const portalLoading = authLoading || dataLoading;
 
   if (!authLoading && (!user || (user.role !== "Provider" && user.role !== "Admin"))) {
     return (
@@ -318,12 +592,19 @@ export default function ProviderPortalPage() {
       }
     >
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="animate-fade-in rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           {error}
         </div>
       )}
       {feedback && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-pop rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
           {feedback}
         </div>
       )}
@@ -331,30 +612,66 @@ export default function ProviderPortalPage() {
       {activeTab === "overview" && (
         <div className="space-y-5">
           {/* 4 KPI Cards */}
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            {[
-              { label: "Total Bookings", value: appointments.length, icon: "📅" },
-              { label: "Confirmed", value: confirmedCount, icon: "✓" },
-              { label: "Pending", value: pendingCount, icon: "◷" },
-              { label: "Active Services", value: myServices.length, icon: "✦" },
-            ].map((kpi) => (
-              <div
-                key={kpi.label}
-                className="flex items-end justify-between rounded-2xl border border-[#eee7e4] bg-white p-4 transition hover:-translate-y-0.5"
-              >
-                <div>
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#f3ecea] text-xs text-[#705a49]">
-                    {kpi.icon}
-                  </span>
-                  <p className="mt-2.5 text-2xl font-bold text-[#322214]">
-                    {kpi.value}
-                  </p>
-                  <p className="text-xs text-[#705a49]">{kpi.label}</p>
+          {portalLoading ? (
+            <div className="grid grid-cols-2 gap-4 xl:grid-cols-4" aria-label="Loading summary">
+              {[1, 2, 3, 4].map((n) => (
+                <div
+                  key={n}
+                  className="h-28 animate-pulse rounded-2xl border border-[#eee7e4] bg-white p-4"
+                >
+                  <div className="h-8 w-8 animate-pulse rounded-xl bg-[#f3ecea]" />
+                  <div className="mt-3 h-7 w-12 animate-pulse rounded bg-[#f3ecea]" />
+                  <div className="mt-2 h-3 w-20 animate-pulse rounded bg-[#f3ecea]" />
                 </div>
-                <MiniSparkline />
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+              {[
+                {
+                  label: "Total Bookings",
+                  value: appointments.length,
+                  icon: "📅",
+                  points: appointmentTrend.map((point) => point.value),
+                },
+                {
+                  label: "Confirmed",
+                  value: confirmedCount,
+                  icon: "✓",
+                  points: confirmedTrend.map((point) => point.value),
+                },
+                {
+                  label: "Pending",
+                  value: pendingCount,
+                  icon: "◷",
+                  points: pendingTrend.map((point) => point.value),
+                },
+                {
+                  label: "Active Services",
+                  value: myServices.length,
+                  icon: "✦",
+                  points: serviceTrend.map((point) => point.value),
+                },
+              ].map((kpi, index) => (
+                <div
+                  key={kpi.label}
+                  style={{ animationDelay: `${index * 60}ms` }}
+                  className="animate-fade-up flex items-end justify-between rounded-2xl border border-[#eee7e4] bg-white p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
+                >
+                  <div>
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#f3ecea] text-xs text-[#705a49]">
+                      {kpi.icon}
+                    </span>
+                    <p className="mt-2.5 text-2xl font-bold text-[#322214]">
+                      {kpi.value}
+                    </p>
+                    <p className="text-xs text-[#705a49]">{kpi.label}</p>
+                  </div>
+                  <MiniSparkline points={kpi.points} />
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Main Asymmetric Grid */}
           <div className="grid gap-5 xl:grid-cols-12">
@@ -366,14 +683,16 @@ export default function ProviderPortalPage() {
                     <button
                       type="button"
                       onClick={() => setSelectedDayOffset((d) => d - 1)}
-                      className="rounded-full border border-[#eee7e4] px-2.5 py-1 text-xs text-[#4e453e] hover:bg-[#f3ecea]"
+                      aria-label="Previous day"
+                      className="rounded-full border border-[#eee7e4] px-2.5 py-1 text-xs text-[#4e453e] transition hover:bg-[#f3ecea] hover:shadow-sm"
                     >
                       ‹
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedDayOffset((d) => d + 1)}
-                      className="rounded-full border border-[#eee7e4] px-2.5 py-1 text-xs text-[#4e453e] hover:bg-[#f3ecea]"
+                      aria-label="Next day"
+                      className="rounded-full border border-[#eee7e4] px-2.5 py-1 text-xs text-[#4e453e] transition hover:bg-[#f3ecea] hover:shadow-sm"
                     >
                       ›
                     </button>
@@ -386,6 +705,7 @@ export default function ProviderPortalPage() {
                     <button
                       type="button"
                       onClick={() => setCalendarView("grid")}
+                      aria-pressed={calendarView === "grid"}
                       className={`rounded-lg px-3 py-1 transition ${
                         calendarView === "grid"
                           ? "bg-[#8b6f56] text-white"
@@ -397,6 +717,7 @@ export default function ProviderPortalPage() {
                     <button
                       type="button"
                       onClick={() => setCalendarView("list")}
+                      aria-pressed={calendarView === "list"}
                       className={`rounded-lg px-3 py-1 transition ${
                         calendarView === "list"
                           ? "bg-[#8b6f56] text-white"
@@ -410,6 +731,11 @@ export default function ProviderPortalPage() {
 
                 {calendarView === "grid" ? (
                   <div className="mt-4 divide-y divide-[#f3ecea]">
+                    {dayAppointments.length === 0 && (
+                      <p className="pb-3 text-xs text-[#705a49]">
+                        No appointments on {targetDateLabel}.
+                      </p>
+                    )}
                     {HOURS.map((hour) => {
                       const label =
                         hour === 12
@@ -417,10 +743,11 @@ export default function ProviderPortalPage() {
                           : hour > 12
                             ? `${hour - 12} PM`
                             : `${hour} AM`;
-                      const hourAppts = filteredAppointments.filter((a) => {
-                        const dt = new Date(a.startAtUtc);
-                        return dt.getHours() === hour;
-                      });
+                      const hourAppts = dayAppointments.filter(
+                        (a) =>
+                          hourInZone(new Date(a.startAtUtc), providerTimeZone) ===
+                          hour
+                      );
 
                       return (
                         <div
@@ -452,7 +779,7 @@ export default function ProviderPortalPage() {
                   </div>
                 ) : (
                   <div className="mt-4 space-y-2">
-                    {filteredAppointments.slice(0, 6).map((a) => (
+                    {dayAppointments.slice(0, 6).map((a) => (
                       <div
                         key={a.id}
                         className="flex items-center justify-between rounded-xl bg-[#fff8f5] px-3.5 py-2.5 text-xs"
@@ -468,6 +795,11 @@ export default function ProviderPortalPage() {
                         <StatusBadge status={a.status} />
                       </div>
                     ))}
+                    {dayAppointments.length === 0 && (
+                      <p className="text-xs text-[#705a49]">
+                        No appointments on {targetDateLabel}.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -493,10 +825,11 @@ export default function ProviderPortalPage() {
                   </p>
                 ) : (
                   <div className="mt-3 space-y-2">
-                    {filteredAppointments.slice(0, 5).map((apt) => (
+                    {filteredAppointments.slice(0, 5).map((apt, index) => (
                       <div
                         key={apt.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f3ecea] bg-[#fff8f5] px-3.5 py-2.5 text-xs"
+                        style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+                        className="animate-fade-up flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f3ecea] bg-[#fff8f5] px-3.5 py-2.5 text-xs"
                       >
                         <div>
                           <span className="font-bold text-[#705a49]">
@@ -625,11 +958,21 @@ export default function ProviderPortalPage() {
                   Status Breakdown
                 </h3>
                 <StatusDonutChart
-                  confirmed={confirmedCount}
-                  pending={pendingCount}
-                  completed={completedCount}
+                  data={[
+                    {
+                      label: "Confirmed",
+                      value: confirmedCount,
+                      color: "#8b6f56",
+                    },
+                    { label: "Pending", value: pendingCount, color: "#dec1ac" },
+                    {
+                      label: "Completed",
+                      value: completedCount,
+                      color: "#322214",
+                    },
+                  ]}
                 />
-                <ActivityTrendChart />
+                <ActivityTrendChart data={appointmentTrend} />
               </div>
             </div>
           </div>
@@ -641,10 +984,11 @@ export default function ProviderPortalPage() {
           <h2 className="text-lg font-semibold text-[#322214]">
             All Provider Appointments
           </h2>
-          {filteredAppointments.map((apt) => (
+          {filteredAppointments.map((apt, index) => (
             <div
               key={apt.id}
-              className="flex flex-col justify-between gap-3 rounded-2xl border border-[#eee7e4] bg-[#fff8f5] p-4 md:flex-row md:items-center"
+              style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+              className="animate-fade-up flex flex-col justify-between gap-3 rounded-2xl border border-[#eee7e4] bg-[#fff8f5] p-4 transition-all duration-300 hover:shadow-lg md:flex-row md:items-center"
             >
               <div>
                 <div className="flex items-center gap-2">
@@ -713,15 +1057,19 @@ export default function ProviderPortalPage() {
 
       {activeTab === "services" && (
         <form
-          onSubmit={handleCreateService}
+          onSubmit={handleSubmitService}
           className="space-y-4 rounded-2xl border border-[#eee7e4] bg-white p-6"
         >
           <h2 className="text-lg font-semibold text-[#322214]">
             Manage Services
           </h2>
           <select
-            value={svcCategoryId}
-            onChange={(e) => setSvcCategoryId(Number(e.target.value))}
+            aria-label="Service category"
+            value={editingServiceId != null ? editSvcCategoryId : svcCategoryId}
+            onChange={(e) => {
+              if (editingServiceId == null) setSvcCategoryId(Number(e.target.value));
+              else setEditSvcCategoryId(Number(e.target.value));
+            }}
             className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
           >
             {categories.map((c) => (
@@ -732,8 +1080,12 @@ export default function ProviderPortalPage() {
           </select>
           <input
             required
-            value={svcName}
-            onChange={(e) => setSvcName(e.target.value)}
+            aria-label="Service name"
+            value={editingServiceId != null ? editSvcName : svcName}
+            onChange={(e) => {
+              if (editingServiceId == null) setSvcName(e.target.value);
+              else setEditSvcName(e.target.value);
+            }}
             placeholder="Service Name (e.g. Initial Consultation)"
             className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
           />
@@ -743,38 +1095,78 @@ export default function ProviderPortalPage() {
               min={5}
               max={480}
               required
-              value={svcDuration}
-              onChange={(e) => setSvcDuration(Number(e.target.value))}
+              aria-label="Duration in minutes"
+              value={editingServiceId != null ? editSvcDuration : svcDuration}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (editingServiceId == null) setSvcDuration(v);
+                else setEditSvcDuration(v);
+              }}
               className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
             />
             <input
               type="number"
               min={0}
               step="0.01"
-              value={svcPrice}
-              onChange={(e) => setSvcPrice(e.target.value)}
+              aria-label="Price (optional)"
+              value={editingServiceId != null ? editSvcPrice : svcPrice}
+              onChange={(e) => {
+                if (editingServiceId == null) setSvcPrice(e.target.value);
+                else setEditSvcPrice(e.target.value);
+              }}
               placeholder="Price (optional)"
               className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
             />
           </div>
-          <button
-            type="submit"
-            className="rounded-full bg-[#322214] px-6 py-2.5 text-sm font-semibold text-white"
-          >
-            Publish Service
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              className="rounded-full bg-[#322214] px-6 py-2.5 text-sm font-semibold text-white"
+            >
+              {editingServiceId != null ? "Update Service" : "Publish Service"}
+            </button>
+            {editingServiceId != null && (
+              <button
+                type="button"
+                onClick={cancelEditService}
+                className="rounded-full border border-[#d2c4bb] px-6 py-2.5 text-sm font-semibold text-[#4e453e] transition hover:bg-[#f9f2ef]"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
 
           {myServices.length > 0 && (
             <div className="space-y-2 pt-3">
               {myServices.map((s) => (
                 <div
                   key={s.id}
-                  className="flex justify-between rounded-xl bg-[#fff8f5] px-4 py-2.5 text-sm"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#fff8f5] px-4 py-2.5 text-sm"
                 >
-                  <span className="font-semibold">{s.name}</span>
-                  <span className="text-[#705a49]">
-                    {s.durationMinutes} min ·{" "}
-                    {s.price != null ? `$${s.price}` : "Free"}
+                  <div>
+                    <span className="font-semibold">{s.name}</span>
+                    <span className="ml-2 text-[#705a49]">
+                      {s.durationMinutes} min ·{" "}
+                      {s.price != null ? `$${s.price}` : "Free"}
+                    </span>
+                  </div>
+                  <span className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startEditService(s)}
+                      aria-label={`Edit service ${s.name}`}
+                      className="rounded-lg border border-[#d2c4bb] px-2.5 py-1 text-xs font-semibold text-[#4e453e] transition hover:bg-[#f9f2ef]"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteService(s.id)}
+                      aria-label={`Delete service ${s.name}`}
+                      className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+                    >
+                      Delete
+                    </button>
                   </span>
                 </div>
               ))}
@@ -786,15 +1178,20 @@ export default function ProviderPortalPage() {
       {activeTab === "schedule" && (
         <div className="grid gap-5 lg:grid-cols-2">
           <form
-            onSubmit={handleAddAvailability}
+            onSubmit={handleSubmitAvailability}
             className="space-y-4 rounded-2xl border border-[#eee7e4] bg-white p-6"
           >
             <h2 className="text-lg font-semibold text-[#322214]">
-              Add Weekly Availability
+              {editingAvailId != null ? "Update Weekly Availability" : "Add Weekly Availability"}
             </h2>
             <select
-              value={availDay}
-              onChange={(e) => setAvailDay(Number(e.target.value))}
+              aria-label="Day of week"
+              value={editingAvailId != null ? editAvailDay : availDay}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (editingAvailId == null) setAvailDay(v);
+                else setEditAvailDay(v);
+              }}
               className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
             >
               {DAYS.map((day, idx) => (
@@ -806,14 +1203,22 @@ export default function ProviderPortalPage() {
             <div className="grid grid-cols-2 gap-3">
               <input
                 required
-                value={availStart}
-                onChange={(e) => setAvailStart(e.target.value)}
+                aria-label="Start time"
+                value={editingAvailId != null ? editAvailStart : availStart}
+                onChange={(e) => {
+                  if (editingAvailId == null) setAvailStart(e.target.value);
+                  else setEditAvailStart(e.target.value);
+                }}
                 className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
               />
               <input
                 required
-                value={availEnd}
-                onChange={(e) => setAvailEnd(e.target.value)}
+                aria-label="End time"
+                value={editingAvailId != null ? editAvailEnd : availEnd}
+                onChange={(e) => {
+                  if (editingAvailId == null) setAvailEnd(e.target.value);
+                  else setEditAvailEnd(e.target.value);
+                }}
                 className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
               />
             </div>
@@ -821,7 +1226,7 @@ export default function ProviderPortalPage() {
               type="submit"
               className="rounded-full bg-[#322214] px-6 py-2.5 text-sm font-semibold text-white"
             >
-              Add Working Hours
+              {editingAvailId != null ? "Update Hours" : "Add Working Hours"}
             </button>
           </form>
 
@@ -835,6 +1240,7 @@ export default function ProviderPortalPage() {
             <input
               type="datetime-local"
               required
+              aria-label="Blocked start time"
               value={blockStart}
               onChange={(e) => setBlockStart(e.target.value)}
               className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
@@ -842,11 +1248,13 @@ export default function ProviderPortalPage() {
             <input
               type="datetime-local"
               required
+              aria-label="Blocked end time"
               value={blockEnd}
               onChange={(e) => setBlockEnd(e.target.value)}
               className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
             />
             <input
+              aria-label="Block reason (optional)"
               value={blockReason}
               onChange={(e) => setBlockReason(e.target.value)}
               placeholder="Reason (optional)"
@@ -859,6 +1267,70 @@ export default function ProviderPortalPage() {
               Block Period
             </button>
           </form>
+
+          {schedule && schedule.weeklyAvailability.length > 0 && (
+            <div className="space-y-2 rounded-2xl border border-[#eee7e4] bg-white p-5">
+              <h3 className="text-sm font-semibold text-[#322214]">
+                Weekly Availability ({schedule.weeklyAvailability.length})
+              </h3>
+              {schedule.weeklyAvailability.map((w) => (
+                <div
+                  key={w.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#fff8f5] px-4 py-2.5 text-sm"
+                >
+                  <span className="font-semibold">
+                    {DAYS[w.dayOfWeek] ?? `Day ${w.dayOfWeek + 1}`}{" "}
+                    {timeInputValue(w.startLocalTime)} – {timeInputValue(w.endLocalTime)}
+                  </span>
+                  <span className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startEditAvailability(w)}
+                      aria-label={`Edit availability for ${w.id}`}
+                      className="rounded-lg border border-[#d2c4bb] px-2.5 py-1 text-xs font-semibold text-[#4e453e] transition hover:bg-[#f9f2ef]"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteAvailability(w.id)}
+                      aria-label={`Delete availability for ${w.id}`}
+                      className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+                    >
+                      Delete
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {blockTargets.length > 0 && (
+            <div className="space-y-2 rounded-2xl border border-[#eee7e4] bg-white p-5">
+              <h3 className="text-sm font-semibold text-[#322214]">
+                Blocked Times ({blockTargets.length})
+              </h3>
+              {blockTargets.map((bt) => (
+                <div
+                  key={bt.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#fff8f5] px-4 py-2.5 text-sm"
+                >
+                  <span className="font-semibold">
+                    {new Date(bt.startAtUtc).toLocaleString()} –{" "}
+                    {new Date(bt.endAtUtc).toLocaleString()}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteBlockedTime(bt.id)}
+                    aria-label={`Delete blocked period ${bt.id}`}
+                    className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-50"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -872,6 +1344,7 @@ export default function ProviderPortalPage() {
           </h2>
           <input
             required
+            aria-label="Business or display name"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Business / Display Name"
@@ -879,24 +1352,28 @@ export default function ProviderPortalPage() {
           />
           <input
             required
+            aria-label="Time zone ID"
             value={timeZoneId}
             onChange={(e) => setTimeZoneId(e.target.value)}
             placeholder="TimeZoneId (e.g. UTC, Africa/Addis_Ababa)"
             className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
           />
           <input
+            aria-label="Address"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="Address"
             className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
           />
           <input
+            aria-label="Phone number"
             value={phoneNumber}
             onChange={(e) => setPhoneNumber(e.target.value)}
             placeholder="Phone Number"
             className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
           />
           <textarea
+            aria-label="Description"
             rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
