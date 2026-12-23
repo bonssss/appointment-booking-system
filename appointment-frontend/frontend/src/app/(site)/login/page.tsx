@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthSplitLayout } from "@/components/AuthSplitLayout";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
 
 export default function LoginPage() {
-  const { login, sessionEpoch } = useAuth();
+  const { login, loginWithGoogle, sessionEpoch } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -36,6 +37,27 @@ export default function LoginPage() {
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Failed to sign in. Try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleCredential = async (idToken: string) => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const user = await loginWithGoogle(idToken);
+      if (user.role === "Admin") {
+        router.push("/admin");
+      } else if (user.role === "Provider") {
+        router.push("/provider");
+      } else {
+        router.push("/providers");
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Google sign-in failed. Try again."
       );
     } finally {
       setSubmitting(false);
@@ -132,6 +154,21 @@ export default function LoginPage() {
             {submitting ? "Signing in..." : "Sign In →"}
           </button>
         </form>
+
+        {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+          <>
+            <div className="my-5 flex items-center gap-3 text-xs text-[#705a49]">
+              <span className="h-px flex-1 bg-[#d2c4bb]" />
+              <span>or continue with Google</span>
+              <span className="h-px flex-1 bg-[#d2c4bb]" />
+            </div>
+            <GoogleSignInButton
+              onCredential={(token) => void handleGoogleCredential(token)}
+              onError={setError}
+              disabled={submitting}
+            />
+          </>
+        )}
 
         <p className="mt-6 text-center text-sm text-[#4e453e]">
           Don&apos;t have an account?{" "}

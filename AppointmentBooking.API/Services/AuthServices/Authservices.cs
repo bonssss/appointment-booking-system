@@ -15,11 +15,16 @@ namespace AppointmentBooking.API.Services.AuthServices
     {
         private readonly DapperContext _context;
         private readonly IConfiguration _configuration;
+        private readonly IGoogleTokenVerifier _googleTokenVerifier;
 
-        public Authservices(DapperContext context, IConfiguration configuration)
+        public Authservices(
+            DapperContext context,
+            IConfiguration configuration,
+            IGoogleTokenVerifier googleTokenVerifier)
         {
             _context = context;
             _configuration = configuration;
+            _googleTokenVerifier = googleTokenVerifier;
         }
 
         public async Task<(RegisterResponse? Response, string? Error, int StatusCode)> RegisterAsync(RegisterRequest request)
@@ -96,6 +101,101 @@ namespace AppointmentBooking.API.Services.AuthServices
             if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.Password))
             {
                 return (null, "Invalid email or password.", StatusCodes.Status401Unauthorized);
+            }
+
+            if (!user.IsActive)
+            {
+                return (null, "This account is deactivated.", StatusCodes.Status403Forbidden);
+            }
+
+            var authResponse = await IssueTokensAsync(connection, user);
+            return (authResponse, null, StatusCodes.Status200OK);
+        }
+
+        public async Task<(AuthResponse? Response, string? Error, int StatusCode)> GoogleSignInAsync(string idToken)
+        {
+            if (string.IsNullOrWhiteSpace(idToken))
+            {
+                return (null, "Google ID token is required.", StatusCodes.Status400BadRequest);
+            }
+
+            var google = await _googleTokenVerifier.VerifyAsync(idToken);
+            if (google is null)
+            {
+                var configured = !string.IsNullOrWhiteSpace(_configuration["Google:ClientId"]);
+                return (null,
+                    configured ? "Invalid or expired Google credential." : "Google sign-in is not configured on this server.",
+                    configured ? StatusCodes.Status401Unauthorized : StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var normalizedEmail = google.Email.Trim().ToLowerInvariant();
+            using var connection = _context.CreateConnection();
+
+            const string linkSql = """
+                SELECT u.id, u.name, u.email, u.phone_number AS PhoneNumber, u.password, u.role,
+                       u.is_active AS IsActive, u.created_at_utc AS CreatedAtUtc, u.updated_at_utc AS UpdatedAtUtc
+                FROM oauth_accounts oa
+                INNER JOIN users u ON u.id = oa.user_id
+                WHERE oa.provider = 'Google' AND oa.provider_user_id = @Subject
+                LIMIT 1;
+                """;
+
+            const string userSql = """
+                SELECT id, name, email, phone_number AS PhoneNumber, password, role,
+                       is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
+                FROM users
+                WHERE LOWER(email) = @Email
+                LIMIT 1;
+                """;
+
+            const string insertLinkSql = """
+                INSERT INTO oauth_accounts (user_id, provider, provider_user_id)
+                VALUES (@UserId, 'Google', @Subject)
+                ON CONFLICT (provider, provider_user_id) DO NOTHING;
+                """;
+
+            var user = await connection.QuerySingleOrDefaultAsync<Users>(linkSql, new { google.Subject });
+            if (user is null)
+            {
+                var existing = await connection.QuerySingleOrDefaultAsync<Users>(userSql, new { Email = normalizedEmail });
+                if (existing is not null)
+                {
+                    // Link the verified Google identity to the existing account by email.
+                    user = existing;
+                    await connection.ExecuteAsync(insertLinkSql, new { UserId = user.Id, google.Subject });
+                }
+                else
+                {
+                    // Create a Customer account with an unguessable password so password
+                    // login cannot be used until the user explicitly resets it.
+                    var randomPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+                    const string insertUserSql = """
+                        INSERT INTO users (name, email, password, role, is_active, created_at_utc, updated_at_utc)
+                        VALUES (@Name, @Email, @Password, 'Customer', TRUE, @Now, @Now)
+                        RETURNING id, name, email, phone_number AS PhoneNumber, password, role,
+                                  is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
+                        """;
+
+                    try
+                    {
+                        user = await connection.QuerySingleAsync<Users>(insertUserSql, new
+                        {
+                            Name = string.IsNullOrWhiteSpace(google.Name)
+                                ? normalizedEmail.Split('@')[0]
+                                : google.Name.Trim(),
+                            Email = google.Email.Trim(),
+                            Password = BCrypt.Net.BCrypt.HashPassword(randomPassword),
+                            Now = DateTime.UtcNow
+                        });
+                        await connection.ExecuteAsync(insertLinkSql, new { UserId = user.Id, google.Subject });
+                    }
+                    catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+                    {
+                        // Concurrent sign-in created the user first; link to it.
+                        user = await connection.QuerySingleAsync<Users>(userSql, new { Email = normalizedEmail });
+                        await connection.ExecuteAsync(insertLinkSql, new { UserId = user.Id, google.Subject });
+                    }
+                }
             }
 
             if (!user.IsActive)

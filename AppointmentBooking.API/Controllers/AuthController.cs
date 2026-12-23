@@ -53,6 +53,18 @@ namespace AppointmentBooking.API.Controllers
             return Ok(response);
         }
 
+        [HttpPost("auth/google")]
+        [AllowAnonymous]
+        [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+        public async Task<IActionResult> GoogleSignIn([FromBody] GoogleIdTokenRequest request)
+        {
+            var (response, error, statusCode) = await _authServices.GoogleSignInAsync(request.IdToken);
+            return response is null ? Problem(detail: error, statusCode: statusCode) : Ok(response);
+        }
+
         [HttpPost("auth/refresh")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]

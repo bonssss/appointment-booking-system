@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthSplitLayout } from "@/components/AuthSplitLayout";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
 
 export default function RegisterPage() {
-  const { register, sessionEpoch } = useAuth();
+  const { register, loginWithGoogle, sessionEpoch } = useAuth();
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -35,6 +36,27 @@ export default function RegisterPage() {
         err instanceof ApiError
           ? err.message
           : "Failed to create account. Try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleCredential = async (idToken: string) => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const user = await loginWithGoogle(idToken);
+      if (user.role === "Admin") {
+        router.push("/admin");
+      } else if (user.role === "Provider") {
+        router.push("/provider");
+      } else {
+        router.push("/providers");
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Google sign-in failed. Try again."
       );
     } finally {
       setSubmitting(false);
@@ -185,6 +207,21 @@ export default function RegisterPage() {
             {submitting ? "Creating account..." : "Create Account →"}
           </button>
         </form>
+
+        {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+          <>
+            <div className="my-5 flex items-center gap-3 text-xs text-[#705a49]">
+              <span className="h-px flex-1 bg-[#d2c4bb]" />
+              <span>or continue with Google</span>
+              <span className="h-px flex-1 bg-[#d2c4bb]" />
+            </div>
+            <GoogleSignInButton
+              onCredential={(token) => void handleGoogleCredential(token)}
+              onError={setError}
+              disabled={submitting}
+            />
+          </>
+        )}
 
         <p className="mt-6 text-center text-sm text-[#4e453e]">
           Already have an account?{" "}

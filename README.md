@@ -94,6 +94,7 @@ PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Data
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/003_appointments_schema.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/004_reviews_notifications.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/005_ai_conversations.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/006_oauth_accounts.sql
 ```
 
 Upgrading an existing database? Re-run `001`–`005` in order — they are idempotent and add newer columns/constraints (such as `users.phone_number` and `ck_appointments_status`).
@@ -142,6 +143,24 @@ Public registration creates `Customer` accounts. Promote an initial `Admin` user
 ```bash
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -c "UPDATE users SET role = 'Admin' WHERE email = 'your-email@example.com';"
 ```
+
+### 5. Enable Google Sign-In (optional)
+
+The **Sign in with Google** button uses Google Identity Services (OAuth 2.0 / OpenID Connect popup flow). The frontend obtains a signed ID token and the API verifies its signature, issuer, audience, and expiry against Google's public JWKS before issuing Appointly's own JWT + refresh session.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an **OAuth 2.0 Client ID** of type **Web application**.
+2. Add `http://localhost:3000` (and `http://127.0.0.1:3000`) under **Authorized JavaScript origins**.
+3. Set the same Client ID in both places:
+   ```bash
+   # Backend (user-secrets for local dev, or Google__ClientId in .env for Docker)
+   dotnet user-secrets set "Google:ClientId" "your-client-id.apps.googleusercontent.com"
+
+   # Frontend: appointment-frontend/frontend/.env.local
+   NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+   ```
+4. Restart the API and frontend. When either value is blank, the Google button is hidden and `POST /api/v1/auth/google` returns `503`.
+
+Verified Google accounts are linked to an existing user with the same email or create a new `Customer` account (with an unguessable random password hash). Links are stored in `oauth_accounts` (`Database/006_oauth_accounts.sql`).
 
 ## Documentation
 

@@ -9,6 +9,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . ./
 ARG NEXT_PUBLIC_API_URL=http://localhost:5036
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID=
+ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID
 RUN npm run build
 
 FROM node:22-alpine AS runtime
