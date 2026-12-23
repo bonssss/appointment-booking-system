@@ -71,6 +71,7 @@ export function MiniSparkline({ points }: { points?: number[] }) {
       aria-hidden="true"
     >
       <polyline
+        className="animate-draw"
         fill="none"
         stroke="#8b6f56"
         strokeWidth="1.75"
@@ -136,6 +137,7 @@ export function StatusDonutChart({ data }: { data: DonutSegment[] }) {
             fill="none"
             stroke={segment.color}
             strokeWidth="11"
+            className="animate-donut-draw"
             strokeDasharray={`${segment.length} ${circumference}`}
             strokeDashoffset={segment.dashOffset}
           />
@@ -203,6 +205,7 @@ export function ActivityTrendChart({ data }: { data: TrendPoint[] }) {
         </defs>
         <path d={areaPath} fill="url(#activityArea)" />
         <path
+          className="animate-draw"
           d={linePath}
           fill="none"
           stroke="#8b6f56"
@@ -210,6 +213,15 @@ export function ActivityTrendChart({ data }: { data: TrendPoint[] }) {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+        {coords.length > 0 && (
+          <circle
+            className="animate-soft-pulse opacity-50"
+            cx={coords[coords.length - 1].x}
+            cy={coords[coords.length - 1].y}
+            r="7"
+            fill="#dec1ac"
+          />
+        )}
         {coords.map((coord, index) => (
           <circle
             key={`${points[index].label}-${index}`}
@@ -219,6 +231,7 @@ export function ActivityTrendChart({ data }: { data: TrendPoint[] }) {
             fill="#fff8f5"
             stroke="#322214"
             strokeWidth="1.5"
+            className="transition-opacity duration-200 hover:opacity-60"
           />
         ))}
       </svg>

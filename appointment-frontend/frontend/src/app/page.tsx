@@ -108,11 +108,11 @@ export default function HomePage() {
       <section className="relative grid items-center gap-12 pt-4 lg:grid-cols-12">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-12 right-0 -z-10 h-[420px] w-[420px] rounded-full bg-radial from-[#dec1ac]/45 via-[#eadfd5]/35 to-transparent blur-3xl"
+          className="animate-glow pointer-events-none absolute -top-12 right-0 -z-10 h-[420px] w-[420px] rounded-full bg-radial from-[#dec1ac]/45 via-[#eadfd5]/35 to-transparent blur-3xl"
         />
 
         {/* Left Column */}
-        <div className="animate-fade-up space-y-6 lg:col-span-6">
+        <div className="stagger space-y-6 lg:col-span-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#d2c4bb]/60 bg-white px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#4e453e] shadow-sm">
             <span className="h-2 w-2 rounded-full bg-[#322214]" />
             Now with Gemini AI Assistant
@@ -131,14 +131,14 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
               href="/providers"
-              className="landing-glass-button inline-flex h-13 items-center gap-2 rounded-full px-7 text-sm font-semibold text-[#322214] transition hover:bg-white"
+              className="landing-glass-button inline-flex h-13 items-center gap-2 rounded-full px-7 text-sm font-semibold text-[#322214] transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-xl active:scale-[0.98]"
             >
               <span>Browse Providers</span>
               <span aria-hidden="true">→</span>
             </Link>
             <Link
               href="/login"
-              className="inline-flex h-13 items-center rounded-full border border-[#d2c4bb] bg-white px-6 text-sm font-semibold text-[#322214] transition hover:bg-[#f9f2ef]"
+              className="inline-flex h-13 items-center rounded-full border border-[#d2c4bb] bg-white px-6 text-sm font-semibold text-[#322214] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#f9f2ef] hover:shadow-md active:scale-[0.98]"
             >
               Sign In
             </Link>
@@ -225,10 +225,10 @@ export default function HomePage() {
               {SCHEDULE_ITEMS.map((item) => (
                 <div
                   key={item.time}
-                  className={`flex items-center justify-between rounded-2xl px-4 py-3 ${
+                  className={`flex items-center justify-between rounded-2xl px-4 py-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
                     item.highlight
-                      ? "bg-[#eadfd5]"
-                      : "border border-[#eee7e4] bg-[#fff8f5]"
+                      ? "bg-[#eadfd5] ring-1 ring-[#dec1ac]"
+                      : "border border-[#eee7e4] bg-[#fff8f5] hover:border-[#d2c4bb]"
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -273,7 +273,9 @@ export default function HomePage() {
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium text-[#4e453e]">
             {CATEGORIES.map((cat, idx) => (
               <span key={cat} className="inline-flex items-center gap-6">
-                <span>{cat}</span>
+                <span className="rounded-full px-2 py-0.5 transition-colors duration-200 hover:bg-[#eadfd5] hover:text-[#322214]">
+                  {cat}
+                </span>
                 {idx < CATEGORIES.length - 1 && (
                   <span className="text-[#dec1ac]" aria-hidden="true">
                     ✦
@@ -299,11 +301,11 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((feat, index) => (
             <div
               key={feat.title}
-              className="landing-card-shadow flex flex-col justify-between rounded-3xl border border-[#eee7e4] bg-white p-6 transition-all duration-300 hover:-translate-y-1"
+              className="ui-card flex flex-col justify-between rounded-3xl p-6 hover:border-[#dec1ac]"
             >
               <div>
                 <div className="flex items-center justify-between rounded-2xl bg-[#f9f2ef] px-4 py-5">
@@ -368,7 +370,7 @@ export default function HomePage() {
 
         <Link
           href="/ai-assistant"
-          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#d2c4bb] bg-[#fff8f5] px-5 py-2.5 text-sm font-semibold text-[#322214] transition hover:bg-[#eadfd5]"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#d2c4bb] bg-[#fff8f5] px-5 py-2.5 text-sm font-semibold text-[#322214] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#eadfd5] hover:shadow-md"
         >
           Ask AI Assistant →
         </Link>
@@ -378,7 +380,7 @@ export default function HomePage() {
       <section className="relative overflow-hidden rounded-3xl bg-[#322214] px-6 py-14 text-center text-white shadow-xl sm:px-12">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/2 h-64 w-96 -translate-x-1/2 rounded-full bg-radial from-[#dec1ac]/20 to-transparent blur-2xl"
+          className="animate-glow pointer-events-none absolute -top-24 left-1/2 h-64 w-96 -translate-x-1/2 rounded-full bg-radial from-[#dec1ac]/20 to-transparent blur-2xl"
         />
         <div className="relative mx-auto max-w-xl space-y-5">
           <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -391,7 +393,7 @@ export default function HomePage() {
           <div className="pt-2">
             <Link
               href="/register"
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#fff8f5] px-7 text-sm font-semibold text-[#322214] transition hover:bg-[#eadfd5]"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#fff8f5] px-7 text-sm font-semibold text-[#322214] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#eadfd5] hover:shadow-xl active:scale-[0.98]"
             >
               <span>Get Started for Free</span>
               <span aria-hidden="true">→</span>
