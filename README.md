@@ -52,7 +52,7 @@ appointment-setter/
 
 - **Conflict-Free Booking Engine:** Database-level `EXCLUDE USING gist` constraint + `pg_advisory_xact_lock` transactions prevent overlapping `Pending`/`Confirmed` bookings (`409 Conflict` on conflicts).
 - **Time-Zone-Aware Availability:** Calculates open slots from `weekly_availability`, `blocked_times`, and active appointments in the provider's `TimeZoneId`, storing all timestamps in UTC.
-- **Email & In-App Notifications:** Automatically notifies customers and providers on booking creation, confirmation, rejection, rescheduling, cancellation, and completion.
+- **Email & In-App Notifications:** Automatically notifies both customers and providers on booking creation, confirmation, rejection, rescheduling, cancellation, completion, and no-show using branded responsive HTML email templates (with plain-text fallback), provider-local time formatting, status pills, and direct dashboard actions. Configure `Smtp:*` and `App__FrontendUrl` for your deployment.
 - **Confirmation-Safe AI Receptionist:** Gemini searches active services and live slots via read-only tools and never creates bookings without explicit customer confirmation.
 - **Role-Based Dashboards:** Dedicated `/provider` and `/admin` workspaces with KPI cards, sparklines, status breakdown charts, hourly schedule grid, and user/category governance.
 

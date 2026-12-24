@@ -245,6 +245,13 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                     $"New booking {publicRef} for {svc.Name} at {startAtUtc:u}.",
                     appointmentId);
 
+                await _notificationService.CreateNotificationAsync(
+                    customerUserId,
+                    "AppointmentCreated",
+                    "Booking request received",
+                    $"Your booking {publicRef} for {svc.Name} is pending confirmation.",
+                    appointmentId);
+
                 var dto = await FetchAppointmentDtoAsync(connection, appointmentId, includeHistory: true);
                 return (dto, null, StatusCodes.Status201Created);
             }

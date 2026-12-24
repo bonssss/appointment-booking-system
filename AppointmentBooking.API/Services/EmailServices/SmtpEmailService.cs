@@ -15,7 +15,7 @@ namespace AppointmentBooking.API.Services.EmailServices
             _logger = logger;
         }
 
-        public async Task SendEmailAsync(string toEmail, string subject, string body)
+        public async Task SendEmailAsync(string toEmail, string subject, string body, string? htmlBody = null)
         {
             var host = _configuration["Smtp:Host"];
             var fromEmail = _configuration["Smtp:FromEmail"];
@@ -38,7 +38,17 @@ namespace AppointmentBooking.API.Services.EmailServices
                 email.From.Add(new MailboxAddress(fromName, fromEmail));
                 email.To.Add(MailboxAddress.Parse(toEmail));
                 email.Subject = subject;
-                email.Body = new TextPart("plain") { Text = body };
+                if (!string.IsNullOrWhiteSpace(htmlBody))
+                {
+                    var alternative = new Multipart("alternative");
+                    alternative.Add(new TextPart("plain") { Text = body });
+                    alternative.Add(new TextPart("html") { Text = htmlBody });
+                    email.Body = alternative;
+                }
+                else
+                {
+                    email.Body = new TextPart("plain") { Text = body };
+                }
 
                 var socketOptions = port == 465
                     ? SecureSocketOptions.SslOnConnect
