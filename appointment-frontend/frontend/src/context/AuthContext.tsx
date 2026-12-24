@@ -23,10 +23,8 @@ interface AuthContextValue {
   user: UserDto | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<UserDto>;
-  loginWithGoogle: (
-    idToken: string,
-    role?: "Customer" | "Provider"
-  ) => Promise<UserDto>;
+  loginWithGoogle: (idToken: string) => Promise<{ user: UserDto; isNewUser: boolean }>;
+  completeGoogleRole: (idToken: string, role: "Customer" | "Provider") => Promise<UserDto>;
   register: (
     name: string,
     email: string,
@@ -86,9 +84,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return auth.user;
   }, []);
 
-  const loginWithGoogle = useCallback(
-    async (idToken: string, role: "Customer" | "Provider" = "Customer") => {
-      const auth = await apiFetch<AuthResponse>("/api/v1/auth/google", {
+  const loginWithGoogle = useCallback(async (idToken: string) => {
+    const auth = await apiFetch<AuthResponse>("/api/v1/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ idToken }),
+    });
+    saveAuthSession(auth);
+    setUser(auth.user);
+    return { user: auth.user, isNewUser: auth.isNewUser };
+  }, []);
+
+  const completeGoogleRole = useCallback(
+    async (idToken: string, role: "Customer" | "Provider") => {
+      const auth = await apiFetch<AuthResponse>("/api/v1/auth/google/role", {
         method: "POST",
         body: JSON.stringify({ idToken, role }),
       });
@@ -132,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, loginWithGoogle, register, logout, refreshUser, sessionEpoch }}
+      value={{ user, isLoading, login, loginWithGoogle, completeGoogleRole, register, logout, refreshUser, sessionEpoch }}
     >
       {children}
     </AuthContext.Provider>

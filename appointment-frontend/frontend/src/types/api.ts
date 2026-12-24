@@ -40,6 +40,7 @@ export interface AuthResponse {
   refreshToken: string;
   expiresAtUtc: string;
   user: UserDto;
+  isNewUser: boolean;
 }
 
 export interface ProviderProfileDto {
