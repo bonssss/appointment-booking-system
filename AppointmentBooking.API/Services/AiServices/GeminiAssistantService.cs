@@ -161,7 +161,7 @@ namespace AppointmentBooking.API.Services.AiServices
 
         private async Task<string?> RunGeminiConversationAsync(string apiKey, List<AiChatMessageDto> history, List<AiSuggestedSlotDto> suggestions)
         {
-            var model = _configuration["Gemini:Model"] ?? "gemini-2.5-flash";
+            var model = _configuration["Gemini:Model"] ?? "gemini-3.5-flash-lite";
             var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
 
             var client = _httpClientFactory.CreateClient();

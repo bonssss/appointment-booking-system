@@ -44,7 +44,7 @@ appointment-setter/
 | **Database & ORM** | PostgreSQL (`btree_gist` exclusion constraint), Dapper, Npgsql |
 | **Auth & Security** | JWT Bearer access tokens, SHA-256 hashed refresh-token rotation, BCrypt password hashing |
 | **Email & Alerts** | MailKit SMTP email delivery + PostgreSQL in-app notifications |
-| **AI Assistant** | Google Gemini API (`gemini-2.5-flash`) with read-only tool calling & local fallback |
+| **AI Assistant** | Google Gemini API (`gemini-3.5-flash-lite`) with read-only tool calling & local fallback |
 | **API Docs** | OpenAPI / Swagger (`Swashbuckle.AspNetCore`) |
 | **Frontend** | Next.js 16 (Turbopack), React 19, TypeScript, Tailwind CSS v4 |
 
