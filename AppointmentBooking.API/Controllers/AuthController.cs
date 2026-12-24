@@ -61,7 +61,7 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
         public async Task<IActionResult> GoogleSignIn([FromBody] GoogleIdTokenRequest request)
         {
-            var (response, error, statusCode) = await _authServices.GoogleSignInAsync(request.IdToken);
+            var (response, error, statusCode) = await _authServices.GoogleSignInAsync(request.IdToken, request.Role);
             return response is null ? Problem(detail: error, statusCode: statusCode) : Ok(response);
         }
 

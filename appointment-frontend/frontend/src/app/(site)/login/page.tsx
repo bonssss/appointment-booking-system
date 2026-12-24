@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthSplitLayout } from "@/components/AuthSplitLayout";
-import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { GoogleSignInPanel } from "@/components/GoogleSignInPanel";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
 
@@ -43,11 +43,14 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleCredential = async (idToken: string) => {
+  const handleGoogleCredential = async (
+    idToken: string,
+    role: "Customer" | "Provider"
+  ) => {
     setError(null);
     setSubmitting(true);
     try {
-      const user = await loginWithGoogle(idToken);
+      const user = await loginWithGoogle(idToken, role);
       if (user.role === "Admin") {
         router.push("/admin");
       } else if (user.role === "Provider") {
@@ -155,20 +158,12 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
-          <>
-            <div className="my-5 flex items-center gap-3 text-xs text-[#705a49]">
-              <span className="h-px flex-1 bg-[#d2c4bb]" />
-              <span>or continue with Google</span>
-              <span className="h-px flex-1 bg-[#d2c4bb]" />
-            </div>
-            <GoogleSignInButton
-              onCredential={(token) => void handleGoogleCredential(token)}
-              onError={setError}
-              disabled={submitting}
-            />
-          </>
-        )}
+        <GoogleSignInPanel
+          onCredential={(token, googleRole) =>
+            void handleGoogleCredential(token, googleRole)
+          }
+          disabled={submitting}
+        />
 
         <p className="mt-6 text-center text-sm text-[#4e453e]">
           Don&apos;t have an account?{" "}
