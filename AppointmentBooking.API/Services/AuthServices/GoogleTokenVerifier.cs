@@ -56,12 +56,21 @@ namespace AppointmentBooking.API.Services.AuthServices
             }
 
             var handler = new JwtSecurityTokenHandler();
-            if (!handler.CanReadToken(idToken))
+            JwtSecurityToken jwt;
+            try
             {
+                if (!handler.CanReadToken(idToken))
+                {
+                    return null;
+                }
+                jwt = handler.ReadJwtToken(idToken);
+            }
+            catch (Exception ex) when (ex is ArgumentException or SecurityTokenException)
+            {
+                _logger.LogWarning(ex, "Malformed Google ID token.");
                 return null;
             }
 
-            var jwt = handler.ReadJwtToken(idToken);
             var kid = jwt.Header.Kid;
             if (string.IsNullOrWhiteSpace(kid))
             {
