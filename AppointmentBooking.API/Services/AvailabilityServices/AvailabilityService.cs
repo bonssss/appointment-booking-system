@@ -14,13 +14,22 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
             _context = context;
         }
 
-        public async Task<ProviderScheduleDto?> GetProviderScheduleAsync(int providerId)
+        public async Task<ProviderScheduleDto?> GetProviderScheduleAsync(int providerId, int? viewerUserId = null, bool isAdmin = false)
         {
             using var connection = _context.CreateConnection();
 
+            var isOwner = viewerUserId.HasValue && await connection.ExecuteScalarAsync<int?>(
+                "SELECT 1 FROM provider_profiles WHERE id = @ProviderId AND user_id = @UserId LIMIT 1;",
+                new { ProviderId = providerId, UserId = viewerUserId.Value }) is not null;
+            var canViewUnapproved = isAdmin || isOwner;
+
             var timeZoneId = await connection.ExecuteScalarAsync<string?>(
-                "SELECT time_zone_id FROM provider_profiles WHERE id = @ProviderId AND is_approved = TRUE LIMIT 1;",
-                new { ProviderId = providerId });
+                """
+                SELECT time_zone_id FROM provider_profiles
+                WHERE id = @ProviderId AND (@CanViewUnapproved = TRUE OR is_approved = TRUE)
+                LIMIT 1;
+                """,
+                new { ProviderId = providerId, CanViewUnapproved = canViewUnapproved });
 
             if (timeZoneId is null)
             {

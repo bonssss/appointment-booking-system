@@ -37,7 +37,8 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetProviderAvailability(int id)
         {
-            var schedule = await _availabilityService.GetProviderScheduleAsync(id);
+            int? viewerUserId = User.TryGetUserId(out var uid) ? uid : null;
+            var schedule = await _availabilityService.GetProviderScheduleAsync(id, viewerUserId, User.IsAdmin());
             return schedule is null ? NotFound() : Ok(schedule);
         }
 

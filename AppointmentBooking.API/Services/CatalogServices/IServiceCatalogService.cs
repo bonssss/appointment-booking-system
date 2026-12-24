@@ -10,7 +10,7 @@ namespace AppointmentBooking.API.Services.CatalogServices
         Task<(ServiceCategoryDto? Category, string? Error, int StatusCode)> UpdateCategoryAsync(int id, UpdateCategoryRequest request);
         Task<(bool Success, string? Error, int StatusCode)> DeleteCategoryAsync(int id);
 
-        Task<PagedResponse<ServiceDto>> GetServicesAsync(string? search, int? categoryId, int? providerId, int page, int pageSize);
+        Task<PagedResponse<ServiceDto>> GetServicesAsync(string? search, int? categoryId, int? providerId, int page, int pageSize, int? viewerUserId = null, bool isAdmin = false);
         Task<ServiceDto?> GetServiceByIdAsync(int id);
         Task<(ServiceDto? Service, string? Error, int StatusCode)> CreateServiceAsync(int userId, CreateServiceRequest request);
         Task<(ServiceDto? Service, string? Error, int StatusCode)> UpdateServiceAsync(int userId, bool isAdmin, int id, UpdateServiceRequest request);

@@ -86,7 +86,7 @@ namespace AppointmentBooking.API.Services.CatalogServices
                 : (false, "Service category not found.", StatusCodes.Status404NotFound);
         }
 
-        public async Task<PagedResponse<ServiceDto>> GetServicesAsync(string? search, int? categoryId, int? providerId, int page, int pageSize)
+        public async Task<PagedResponse<ServiceDto>> GetServicesAsync(string? search, int? categoryId, int? providerId, int page, int pageSize, int? viewerUserId = null, bool isAdmin = false)
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
@@ -95,14 +95,26 @@ namespace AppointmentBooking.API.Services.CatalogServices
 
             using var connection = _context.CreateConnection();
 
+            // Owners (and admins) can see their own services even before their
+            // provider profile is approved; public queries remain restricted.
+            var includeUnapproved = isAdmin;
+            if (!includeUnapproved && providerId.HasValue && viewerUserId.HasValue)
+            {
+                const string ownerSql = "SELECT 1 FROM provider_profiles WHERE id = @ProviderId AND user_id = @UserId LIMIT 1;";
+                includeUnapproved = await connection.ExecuteScalarAsync<int?>(ownerSql, new
+                {
+                    ProviderId = providerId.Value,
+                    UserId = viewerUserId.Value
+                }) is not null;
+            }
+
             const string fromClause = """
                 FROM services s
                 INNER JOIN provider_profiles p ON p.id = s.provider_profile_id
                 INNER JOIN users u ON u.id = p.user_id
                 INNER JOIN service_categories c ON c.id = s.service_category_id
                 WHERE s.is_active = TRUE
-                  AND p.is_approved = TRUE
-                  AND u.is_active = TRUE
+                  AND (@IncludeUnapproved = TRUE OR (p.is_approved = TRUE AND u.is_active = TRUE))
                   AND c.is_active = TRUE
                   AND (@CategoryId IS NULL OR s.service_category_id = @CategoryId)
                   AND (@ProviderId IS NULL OR s.provider_profile_id = @ProviderId)
@@ -113,7 +125,8 @@ namespace AppointmentBooking.API.Services.CatalogServices
             {
                 CategoryId = categoryId,
                 ProviderId = providerId,
-                Search = searchPattern
+                Search = searchPattern,
+                IncludeUnapproved = includeUnapproved
             });
 
             var dataSql = $"""
@@ -131,6 +144,7 @@ namespace AppointmentBooking.API.Services.CatalogServices
                 CategoryId = categoryId,
                 ProviderId = providerId,
                 Search = searchPattern,
+                IncludeUnapproved = includeUnapproved,
                 PageSize = pageSize,
                 Offset = offset
             })).ToList();
