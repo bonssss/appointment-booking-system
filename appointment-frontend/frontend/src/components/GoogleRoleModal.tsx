@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 type Role = "Customer" | "Provider";
 
@@ -31,12 +32,16 @@ export function GoogleRoleModal({
 }: GoogleRoleModalProps) {
   const [role, setRole] = useState<Role>("Customer");
 
-  return (
+  // Portal to body so AuthSplitLayout's overflow-hidden / animated transform
+  // cannot clip or stack over the dialog.
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="google-role-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#1e1b1a]/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1e1b1a]/60 p-4 backdrop-blur-sm"
     >
       <div className="animate-pop w-full max-w-md rounded-3xl border border-[#eee7e4] bg-white p-7 shadow-2xl">
         <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#705a49]">
@@ -89,6 +94,7 @@ export function GoogleRoleModal({
 
         <button
           type="button"
+          autoFocus
           disabled={submitting}
           onClick={() => void onConfirm(role)}
           className="ui-btn-primary mt-5 w-full rounded-full py-3 text-sm font-semibold disabled:opacity-50"
@@ -96,6 +102,7 @@ export function GoogleRoleModal({
           {submitting ? "Setting up..." : "Continue →"}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
