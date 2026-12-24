@@ -87,8 +87,8 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
                   AND day_of_week = @DayOfWeek
                   AND start_local_time < @EndLocalTime
                   AND end_local_time > @StartLocalTime
-                  AND (@EffectiveFrom IS NULL OR effective_to IS NULL OR effective_to >= @EffectiveFrom)
-                  AND (@EffectiveTo IS NULL OR effective_from IS NULL OR effective_from <= @EffectiveTo)
+                  AND (@EffectiveFrom::date IS NULL OR effective_to IS NULL OR effective_to >= @EffectiveFrom::date)
+                  AND (@EffectiveTo::date IS NULL OR effective_from IS NULL OR effective_from <= @EffectiveTo::date)
                 LIMIT 1;
                 """;
 
@@ -169,8 +169,8 @@ namespace AppointmentBooking.API.Services.AvailabilityServices
                   AND id <> @Id
                   AND start_local_time < @EndLocalTime
                   AND end_local_time > @StartLocalTime
-                  AND (@EffectiveFrom IS NULL OR effective_to IS NULL OR effective_to >= @EffectiveFrom)
-                  AND (@EffectiveTo IS NULL OR effective_from IS NULL OR effective_from <= @EffectiveTo)
+                  AND (@EffectiveFrom::date IS NULL OR effective_to IS NULL OR effective_to >= @EffectiveFrom::date)
+                  AND (@EffectiveTo::date IS NULL OR effective_from IS NULL OR effective_from <= @EffectiveTo::date)
                 LIMIT 1;
                 """;
 
