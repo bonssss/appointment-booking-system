@@ -112,12 +112,22 @@ namespace AppointmentBooking.API.Services.AuthServices
             return (authResponse, null, StatusCodes.Status200OK);
         }
 
-        public async Task<(AuthResponse? Response, string? Error, int StatusCode)> GoogleSignInAsync(string idToken)
+        public async Task<(AuthResponse? Response, string? Error, int StatusCode)> GoogleSignInAsync(string idToken, string? role = null)
         {
             if (string.IsNullOrWhiteSpace(idToken))
             {
                 return (null, "Google ID token is required.", StatusCodes.Status400BadRequest);
             }
+
+            // Role only applies when creating a brand-new account; existing
+            // accounts always keep their assigned role.
+            var allowedRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Customer", "Provider" };
+            var requestedRole = (role ?? "Customer").Trim();
+            if (!allowedRoles.Contains(requestedRole))
+            {
+                return (null, "Role must be either 'Customer' or 'Provider'.", StatusCodes.Status400BadRequest);
+            }
+            var newUserRole = allowedRoles.First(r => r.Equals(requestedRole, StringComparison.OrdinalIgnoreCase));
 
             var google = await _googleTokenVerifier.VerifyAsync(idToken);
             if (google is null)
@@ -171,7 +181,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                     var randomPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
                     const string insertUserSql = """
                         INSERT INTO users (name, email, password, role, is_active, created_at_utc, updated_at_utc)
-                        VALUES (@Name, @Email, @Password, 'Customer', TRUE, @Now, @Now)
+                        VALUES (@Name, @Email, @Password, @Role, TRUE, @Now, @Now)
                         RETURNING id, name, email, phone_number AS PhoneNumber, password, role,
                                   is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                         """;
@@ -185,6 +195,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                                 : google.Name.Trim(),
                             Email = google.Email.Trim(),
                             Password = BCrypt.Net.BCrypt.HashPassword(randomPassword),
+                            Role = newUserRole,
                             Now = DateTime.UtcNow
                         });
                         await connection.ExecuteAsync(insertLinkSql, new { UserId = user.Id, google.Subject });
