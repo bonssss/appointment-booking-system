@@ -23,5 +23,6 @@ namespace AppointmentBooking.API.DTOS.Auth
         public string RefreshToken { get; set; } = string.Empty;
         public DateTime ExpiresAtUtc { get; set; }
         public UserDto User { get; set; } = new();
+        public bool IsNewUser { get; set; }
     }
 }

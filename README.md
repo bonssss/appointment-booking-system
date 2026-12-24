@@ -160,7 +160,7 @@ The **Sign in with Google** button uses Google Identity Services (OAuth 2.0 / Op
    ```
 4. Restart the API and frontend. When either value is blank, the Google button is hidden and `POST /api/v1/auth/google` returns `503`.
 
-Verified Google accounts are linked to an existing user with the same email or create a new `Customer` account (with an unguessable random password hash). Links are stored in `oauth_accounts` (`Database/006_oauth_accounts.sql`).
+Verified Google accounts are linked to an existing user with the same email (keeping their current role) or create a new account with an unguessable random password hash. Brand-new Google users pick **Customer** or **Provider** in a dialog right after signing in (`POST /api/v1/auth/google/role`, allowed once per account); new Provider profiles still require admin approval. Links are stored in `oauth_accounts` (`Database/006_oauth_accounts.sql`), and new accounts use `users.oauth_role_pending` (`Database/007_oauth_role_pending.sql`).
 
 ## Documentation
 

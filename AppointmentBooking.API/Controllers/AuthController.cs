@@ -61,7 +61,19 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
         public async Task<IActionResult> GoogleSignIn([FromBody] GoogleIdTokenRequest request)
         {
-            var (response, error, statusCode) = await _authServices.GoogleSignInAsync(request.IdToken, request.Role);
+            var (response, error, statusCode) = await _authServices.GoogleSignInAsync(request.IdToken);
+            return response is null ? Problem(detail: error, statusCode: statusCode) : Ok(response);
+        }
+
+        [HttpPost("auth/google/role")]
+        [AllowAnonymous]
+        [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> CompleteGoogleRole([FromBody] GoogleRoleRequest request)
+        {
+            var (response, error, statusCode) = await _authServices.CompleteGoogleRoleAsync(request.IdToken, request.Role);
             return response is null ? Problem(detail: error, statusCode: statusCode) : Ok(response);
         }
 

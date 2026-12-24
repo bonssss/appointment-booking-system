@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthSplitLayout } from "@/components/AuthSplitLayout";
 import { GoogleSignInPanel } from "@/components/GoogleSignInPanel";
+import { GoogleRoleModal } from "@/components/GoogleRoleModal";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
 
 export default function RegisterPage() {
-  const { register, loginWithGoogle, sessionEpoch } = useAuth();
+  const { register, loginWithGoogle, completeGoogleRole, sessionEpoch } = useAuth();
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -18,6 +19,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -42,24 +44,43 @@ export default function RegisterPage() {
     }
   };
 
-  const handleGoogleCredential = async (
-    idToken: string,
-    role: "Customer" | "Provider"
-  ) => {
+  const redirectForRole = (role: string) => {
+    if (role === "Admin") router.push("/admin");
+    else if (role === "Provider") router.push("/provider");
+    else router.push("/providers");
+  };
+
+  const handleGoogleCredential = async (idToken: string) => {
     setError(null);
     setSubmitting(true);
     try {
-      const user = await loginWithGoogle(idToken, role);
-      if (user.role === "Admin") {
-        router.push("/admin");
-      } else if (user.role === "Provider") {
-        router.push("/provider");
-      } else {
-        router.push("/providers");
+      const { user, isNewUser } = await loginWithGoogle(idToken);
+      if (isNewUser) {
+        // New Google accounts choose Customer/Provider in a follow-up dialog.
+        setPendingGoogleToken(idToken);
+        return;
       }
+      redirectForRole(user.role);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Google sign-in failed. Try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmGoogleRole = async (role: "Customer" | "Provider") => {
+    if (!pendingGoogleToken) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const user = await completeGoogleRole(pendingGoogleToken, role);
+      setPendingGoogleToken(null);
+      redirectForRole(user.role);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Could not save your account type."
       );
     } finally {
       setSubmitting(false);
@@ -212,9 +233,7 @@ export default function RegisterPage() {
         </form>
 
         <GoogleSignInPanel
-          onCredential={(token, googleRole) =>
-            void handleGoogleCredential(token, googleRole)
-          }
+          onCredential={(token) => void handleGoogleCredential(token)}
           disabled={submitting}
         />
 
@@ -228,6 +247,13 @@ export default function RegisterPage() {
           </Link>
         </p>
       </div>
+      {pendingGoogleToken && (
+        <GoogleRoleModal
+          onConfirm={handleConfirmGoogleRole}
+          submitting={submitting}
+          error={error}
+        />
+      )}
     </AuthSplitLayout>
   );
 }

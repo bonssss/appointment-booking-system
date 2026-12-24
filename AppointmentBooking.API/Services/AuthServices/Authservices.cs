@@ -112,22 +112,12 @@ namespace AppointmentBooking.API.Services.AuthServices
             return (authResponse, null, StatusCodes.Status200OK);
         }
 
-        public async Task<(AuthResponse? Response, string? Error, int StatusCode)> GoogleSignInAsync(string idToken, string? role = null)
+        public async Task<(AuthResponse? Response, string? Error, int StatusCode)> GoogleSignInAsync(string idToken)
         {
             if (string.IsNullOrWhiteSpace(idToken))
             {
                 return (null, "Google ID token is required.", StatusCodes.Status400BadRequest);
             }
-
-            // Role only applies when creating a brand-new account; existing
-            // accounts always keep their assigned role.
-            var allowedRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Customer", "Provider" };
-            var requestedRole = (role ?? "Customer").Trim();
-            if (!allowedRoles.Contains(requestedRole))
-            {
-                return (null, "Role must be either 'Customer' or 'Provider'.", StatusCodes.Status400BadRequest);
-            }
-            var newUserRole = allowedRoles.First(r => r.Equals(requestedRole, StringComparison.OrdinalIgnoreCase));
 
             var google = await _googleTokenVerifier.VerifyAsync(idToken);
             if (google is null)
@@ -165,6 +155,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                 """;
 
             var user = await connection.QuerySingleOrDefaultAsync<Users>(linkSql, new { google.Subject });
+            var isNewUser = false;
             if (user is null)
             {
                 var existing = await connection.QuerySingleOrDefaultAsync<Users>(userSql, new { Email = normalizedEmail });
@@ -180,8 +171,8 @@ namespace AppointmentBooking.API.Services.AuthServices
                     // login cannot be used until the user explicitly resets it.
                     var randomPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
                     const string insertUserSql = """
-                        INSERT INTO users (name, email, password, role, is_active, created_at_utc, updated_at_utc)
-                        VALUES (@Name, @Email, @Password, @Role, TRUE, @Now, @Now)
+                        INSERT INTO users (name, email, password, role, is_active, oauth_role_pending, created_at_utc, updated_at_utc)
+                        VALUES (@Name, @Email, @Password, 'Customer', TRUE, TRUE, @Now, @Now)
                         RETURNING id, name, email, phone_number AS PhoneNumber, password, role,
                                   is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                         """;
@@ -195,9 +186,9 @@ namespace AppointmentBooking.API.Services.AuthServices
                                 : google.Name.Trim(),
                             Email = google.Email.Trim(),
                             Password = BCrypt.Net.BCrypt.HashPassword(randomPassword),
-                            Role = newUserRole,
                             Now = DateTime.UtcNow
                         });
+                        isNewUser = true;
                         await connection.ExecuteAsync(insertLinkSql, new { UserId = user.Id, google.Subject });
                     }
                     catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -215,7 +206,78 @@ namespace AppointmentBooking.API.Services.AuthServices
             }
 
             var authResponse = await IssueTokensAsync(connection, user);
+            authResponse.IsNewUser = isNewUser;
             return (authResponse, null, StatusCodes.Status200OK);
+        }
+
+        public async Task<(AuthResponse? Response, string? Error, int StatusCode)> CompleteGoogleRoleAsync(string idToken, string role)
+        {
+            if (string.IsNullOrWhiteSpace(idToken))
+            {
+                return (null, "Google ID token is required.", StatusCodes.Status400BadRequest);
+            }
+
+            var allowedRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Customer", "Provider" };
+            if (!allowedRoles.Contains(role.Trim()))
+            {
+                return (null, "Role must be either 'Customer' or 'Provider'.", StatusCodes.Status400BadRequest);
+            }
+
+            var google = await _googleTokenVerifier.VerifyAsync(idToken);
+            if (google is null)
+            {
+                return (null, "Invalid or expired Google credential.", StatusCodes.Status401Unauthorized);
+            }
+
+            var canonicalRole = allowedRoles.First(r => r.Equals(role.Trim(), StringComparison.OrdinalIgnoreCase));
+            using var connection = _context.CreateConnection();
+
+            const string linkedUserSql = """
+                SELECT u.id, u.name, u.email, u.phone_number AS PhoneNumber, u.password, u.role,
+                       u.is_active AS IsActive, u.oauth_role_pending AS OauthRolePending,
+                       u.created_at_utc AS CreatedAtUtc, u.updated_at_utc AS UpdatedAtUtc
+                FROM oauth_accounts oa
+                INNER JOIN users u ON u.id = oa.user_id
+                WHERE oa.provider = 'Google' AND oa.provider_user_id = @Subject
+                LIMIT 1;
+                """;
+
+            var user = await connection.QuerySingleOrDefaultAsync<OAuthPendingUser>(linkedUserSql, new { google.Subject });
+            if (user is null)
+            {
+                return (null, "Google account link not found.", StatusCodes.Status404NotFound);
+            }
+            if (!user.OauthRolePending)
+            {
+                return (null, "Role has already been selected for this account.", StatusCodes.Status409Conflict);
+            }
+
+            const string updateSql = """
+                UPDATE users
+                SET role = @Role, oauth_role_pending = FALSE, updated_at_utc = @Now
+                WHERE id = @UserId
+                RETURNING id, name, email, phone_number AS PhoneNumber, password, role,
+                          is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
+                """;
+
+            var updated = await connection.QuerySingleOrDefaultAsync<Users>(updateSql, new
+            {
+                Role = canonicalRole,
+                UserId = user.Id,
+                Now = DateTime.UtcNow
+            });
+            if (updated is null)
+            {
+                return (null, "User not found.", StatusCodes.Status404NotFound);
+            }
+
+            var authResponse = await IssueTokensAsync(connection, updated);
+            return (authResponse, null, StatusCodes.Status200OK);
+        }
+
+        private sealed class OAuthPendingUser : Users
+        {
+            public bool OauthRolePending { get; set; }
         }
 
         public async Task<(AuthResponse? Response, string? Error, int StatusCode)> RefreshAsync(string refreshToken)
