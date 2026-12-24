@@ -192,3 +192,19 @@ export interface AiMessageResponse {
   suggestions: AiSuggestedSlotDto[];
   usedFallback: boolean;
 }
+
+export interface AiChatMessageDto {
+  id: number;
+  role: string;
+  content: string;
+  createdAtUtc: string;
+}
+
+export interface AiConversationDto {
+  id: number;
+  userId: number;
+  title?: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  messages: AiChatMessageDto[];
+}
