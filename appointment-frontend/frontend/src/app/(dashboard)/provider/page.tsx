@@ -181,7 +181,8 @@ export default function ProviderPortalPage() {
         setTimeZoneId(mine.timeZoneId);
 
         const svcs = await apiFetch<PagedResponse<ServiceDto>>(
-          `/api/v1/services?providerId=${mine.id}&page=1&pageSize=50`
+          `/api/v1/services?providerId=${mine.id}&page=1&pageSize=50`,
+          { auth: true }
         );
         setMyServices(svcs.items);
 

@@ -28,7 +28,9 @@ namespace AppointmentBooking.API.Controllers
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 20)
         {
-            var result = await _catalogService.GetServicesAsync(search, categoryId, providerId, page, pageSize);
+            int? viewerUserId = User.TryGetUserId(out var uid) ? uid : null;
+            var result = await _catalogService.GetServicesAsync(
+                search, categoryId, providerId, page, pageSize, viewerUserId, User.IsAdmin());
             return Ok(result);
         }
 
