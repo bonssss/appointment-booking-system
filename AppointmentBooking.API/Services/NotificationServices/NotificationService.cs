@@ -1,6 +1,7 @@
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.DTOS.Common;
 using AppointmentBooking.API.DTOS.Notifications;
+using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Services.EmailServices;
 using System.Data;
 using Dapper;
@@ -92,7 +93,7 @@ namespace AppointmentBooking.API.Services.NotificationServices
 
             var isCustomer = userId == row.CustomerUserId;
             var frontendUrl = (_configuration["App:FrontendUrl"] ?? "http://localhost:3000").TrimEnd('/');
-            var whenLocal = FormatLocalTime(row.StartAtUtc, row.ProviderTimeZone);
+            var whenLocal = row.StartAtUtc.ToLocalDisplay(row.ProviderTimeZone);
 
             string headline, statusLabel, tone, intro, ctaLabel, ctaUrl;
 
@@ -120,6 +121,14 @@ namespace AppointmentBooking.API.Services.NotificationServices
                     tone = "positive";
                     intro = $"Great news — {row.ProviderName} confirmed your {row.ServiceName} booking. We'll see you at the scheduled time!";
                     ctaLabel = "View my appointment";
+                    ctaUrl = $"{frontendUrl}/appointments";
+                    break;
+                case "AppointmentReminder":
+                    headline = "Your appointment is coming up";
+                    statusLabel = "Reminder";
+                    tone = "info";
+                    intro = $"A friendly reminder about your {row.ServiceName} appointment with {row.ProviderName}. If you can't make it, please reschedule or cancel so the slot can be offered to someone else.";
+                    ctaLabel = "Manage appointment";
                     ctaUrl = $"{frontendUrl}/appointments";
                     break;
                 case "AppointmentRejected":
@@ -193,23 +202,6 @@ namespace AppointmentBooking.API.Services.NotificationServices
             };
         }
 
-        private static string FormatLocalTime(DateTime startAtUtc, string? timeZoneId)
-        {
-            var utc = DateTime.SpecifyKind(startAtUtc, DateTimeKind.Utc);
-            if (!string.IsNullOrWhiteSpace(timeZoneId))
-            {
-                try
-                {
-                    var tz = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-                    var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
-                    return $"{local:ddd, MMM d, yyyy · h:mm tt} ({timeZoneId})";
-                }
-                catch (TimeZoneNotFoundException) { }
-                catch (InvalidTimeZoneException) { }
-            }
-            return $"{utc:u} (UTC)";
-        }
-
         private sealed class UserEmailRow
         {
             public string Name { get; set; } = string.Empty;
@@ -274,6 +266,14 @@ namespace AppointmentBooking.API.Services.NotificationServices
                 PageSize = pageSize,
                 TotalCount = totalCount
             };
+        }
+
+        public async Task<int> MarkAllAsReadAsync(int userId)
+        {
+            using var connection = _context.CreateConnection();
+            return await connection.ExecuteAsync(
+                "UPDATE notifications SET is_read = TRUE, read_at_utc = @Now WHERE user_id = @UserId AND is_read = FALSE;",
+                new { UserId = userId, Now = DateTime.UtcNow });
         }
 
         public async Task<(NotificationDto? Notification, string? Error, int StatusCode)> MarkAsReadAsync(int userId, int id)

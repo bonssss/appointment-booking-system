@@ -31,7 +31,7 @@ namespace AppointmentBooking.API.Services.EmailServices
             ["negative"] = ("#fee2e2", "#991b1b"),
             ["warning"] = ("#fef3c7", "#92400e"),
             ["info"] = ("#e0e7ff", "#3730a3"),
-            ["neutral"] = ("#eadfd5", "#322214")
+            ["neutral"] = ("#dce7e1", "#1f332c")
         };
 
         public static (string PlainText, string Html) Build(AppointmentEmailInfo info)
@@ -77,8 +77,8 @@ namespace AppointmentBooking.API.Services.EmailServices
 
             var detailsHtml = string.Join("", rows.Select(r => $"""
                 <tr>
-                  <td style="padding:10px 16px;border-bottom:1px solid #f1e9e4;color:#705a49;font-size:13px;width:110px;">{Enc(r.Label)}</td>
-                  <td style="padding:10px 16px;border-bottom:1px solid #f1e9e4;color:#1e1b1a;font-size:13px;font-weight:600;">{Enc(r.Value)}</td>
+                  <td style="padding:10px 16px;border-bottom:1px solid #e6ece8;color:#3e6355;font-size:13px;width:110px;">{Enc(r.Label)}</td>
+                  <td style="padding:10px 16px;border-bottom:1px solid #e6ece8;color:#16211d;font-size:13px;font-weight:600;">{Enc(r.Value)}</td>
                 </tr>
                 """));
 
@@ -86,7 +86,7 @@ namespace AppointmentBooking.API.Services.EmailServices
                 ? $"""
                 <tr>
                   <td style="padding:24px 16px 8px;text-align:center;">
-                    <a href="{Enc(info.ActionUrl)}" style="display:inline-block;background:#322214;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:13px 28px;border-radius:999px;">{Enc(info.ActionLabel ?? "View details")} &rarr;</a>
+                    <a href="{Enc(info.ActionUrl)}" style="display:inline-block;background:#1f332c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:13px 28px;border-radius:999px;">{Enc(info.ActionLabel ?? "View details")} &rarr;</a>
                   </td>
                 </tr>
                 """
@@ -96,33 +96,33 @@ namespace AppointmentBooking.API.Services.EmailServices
                 <!doctype html>
                 <html lang="en">
                 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-                <body style="margin:0;padding:0;background:#fff8f5;font-family:'Segoe UI',Arial,sans-serif;color:#1e1b1a;">
-                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff8f5;padding:32px 12px;">
+                <body style="margin:0;padding:0;background:#f7f9f7;font-family:'Segoe UI',Arial,sans-serif;color:#16211d;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f9f7;padding:32px 12px;">
                     <tr>
                       <td align="center">
-                        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border:1px solid #eee7e4;border-radius:20px;overflow:hidden;">
+                        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border:1px solid #dde4df;border-radius:20px;overflow:hidden;">
                           <tr>
-                            <td style="background:#322214;padding:26px 32px;">
+                            <td style="background:#1f332c;padding:26px 32px;">
                               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                                 <tr>
-                                  <td style="color:#fff8f5;font-size:20px;font-weight:700;letter-spacing:-0.02em;">Appointly</td>
-                                  <td align="right" style="color:#dec1ac;font-size:12px;font-weight:600;">Appointment Scheduling</td>
+                                  <td style="color:#f7f9f7;font-size:20px;font-weight:700;letter-spacing:-0.02em;">Appointly</td>
+                                  <td align="right" style="color:#b7cfc2;font-size:12px;font-weight:600;">Appointment Scheduling</td>
                                 </tr>
                               </table>
                             </td>
                           </tr>
                           <tr>
                             <td style="padding:32px 32px 12px;">
-                              <p style="margin:0 0 12px;font-size:14px;color:#4e453e;">Hi {Enc(firstName)},</p>
+                              <p style="margin:0 0 12px;font-size:14px;color:#42524c;">Hi {Enc(firstName)},</p>
                               <span style="display:inline-block;background:{tone.Bg};color:{tone.Fg};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:6px 12px;border-radius:999px;">{Enc(info.StatusLabel)}</span>
-                              <h1 style="margin:16px 0 8px;font-size:24px;line-height:1.25;color:#322214;">{Enc(info.Headline)}</h1>
-                              <p style="margin:0;font-size:14px;line-height:1.6;color:#4e453e;">{Enc(info.Intro)}</p>
+                              <h1 style="margin:16px 0 8px;font-size:24px;line-height:1.25;color:#1f332c;">{Enc(info.Headline)}</h1>
+                              <p style="margin:0;font-size:14px;line-height:1.6;color:#42524c;">{Enc(info.Intro)}</p>
                             </td>
                           </tr>
                           {(rows.Count > 0 ? $"""
                           <tr>
                             <td style="padding:16px 28px 4px;">
-                              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fcf8f5;border:1px solid #eee7e4;border-radius:14px;">
+                              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7f5;border:1px solid #dde4df;border-radius:14px;">
                                 {detailsHtml}
                               </table>
                             </td>
@@ -130,8 +130,8 @@ namespace AppointmentBooking.API.Services.EmailServices
                           """ : string.Empty)}
                           {ctaHtml}
                           <tr>
-                            <td style="padding:20px 32px 28px;text-align:center;border-top:1px solid #f1e9e4;margin-top:16px;">
-                              <p style="margin:0;font-size:12px;line-height:1.6;color:#8a7a6b;">{Enc(info.FooterNote ?? "You're receiving this because you have an Appointly account.")}</p>
+                            <td style="padding:20px 32px 28px;text-align:center;border-top:1px solid #e6ece8;margin-top:16px;">
+                              <p style="margin:0;font-size:12px;line-height:1.6;color:#5a6661;">{Enc(info.FooterNote ?? "You're receiving this because you have an Appointly account.")}</p>
                             </td>
                           </tr>
                         </table>

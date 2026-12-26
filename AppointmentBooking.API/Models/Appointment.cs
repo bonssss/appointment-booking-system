@@ -11,6 +11,16 @@ namespace AppointmentBooking.API.Models
         public const string Completed = "Completed";
         public const string NoShow = "NoShow";
         public const string Rescheduled = "Rescheduled";
+
+        /// <summary>Readable form for messages, e.g. "cancelled by the provider".</summary>
+        public static string Describe(string status) => status switch
+        {
+            CancelledByCustomer => "cancelled by the customer",
+            CancelledByProvider => "cancelled by the provider",
+            CancelledByAdmin => "cancelled by an administrator",
+            NoShow => "marked as a no-show",
+            _ => status.ToLowerInvariant()
+        };
     }
 
     public class Appointment

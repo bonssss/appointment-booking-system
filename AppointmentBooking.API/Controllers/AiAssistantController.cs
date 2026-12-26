@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using AppointmentBooking.API.DTOS.AI;
 using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Services.AiServices;
@@ -21,7 +22,6 @@ namespace AppointmentBooking.API.Controllers
         }
 
         [HttpPost("assistant/message")]
-        [Authorize(Roles = "Customer,Admin")]
         [ProducesResponseType(typeof(AiMessageResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -32,7 +32,7 @@ namespace AppointmentBooking.API.Controllers
                 return Unauthorized();
             }
 
-            var (response, error, statusCode) = await _aiAssistantService.SendMessageAsync(userId, request);
+            var (response, error, statusCode) = await _aiAssistantService.SendMessageAsync(userId, User.FindFirstValue(ClaimTypes.Role) ?? "Customer", request);
             return response is null ? Problem(detail: error, statusCode: statusCode) : Ok(response);
         }
 

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace AppointmentBooking.API.Extensions
 {
     /// <summary>
@@ -42,6 +44,20 @@ namespace AppointmentBooking.API.Extensions
             }
 
             return TimeZoneInfo.ConvertTimeToUtc(local, timeZone);
+        }
+
+        /// <summary>Formats a UTC instant in the given zone, e.g. "Mon, Jan 5, 2026 · 9:00 AM (Africa/Addis_Ababa)".</summary>
+        public static string ToLocalDisplay(this DateTime utcValue, string? timeZoneId)
+        {
+            var utc = DateTime.SpecifyKind(utcValue, DateTimeKind.Utc);
+            if (!string.IsNullOrWhiteSpace(timeZoneId)
+                && TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone))
+            {
+                var local = TimeZoneInfo.ConvertTimeFromUtc(utc, timeZone);
+                return string.Create(CultureInfo.InvariantCulture, $"{local:ddd, MMM d, yyyy · h:mm tt} ({timeZoneId})");
+            }
+
+            return string.Create(CultureInfo.InvariantCulture, $"{utc:ddd, MMM d, yyyy · h:mm tt} (UTC)");
         }
 
         /// <summary>

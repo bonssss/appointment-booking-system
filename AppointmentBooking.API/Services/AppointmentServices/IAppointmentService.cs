@@ -6,6 +6,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
     public interface IAppointmentService
     {
         Task<(AvailableSlotsResponse? Slots, string? Error, int StatusCode)> GetAvailableSlotsAsync(int providerId, int serviceId, DateOnly date);
+        Task<(AvailabilitySummaryResponse? Summary, string? Error, int StatusCode)> GetAvailabilitySummaryAsync(int providerId, int serviceId, DateOnly? from, int days);
         Task<(AppointmentDto? Appointment, string? Error, int StatusCode)> CreateAppointmentAsync(int customerUserId, CreateAppointmentRequest request);
         Task<(AppointmentDto? Appointment, string? Error, int StatusCode)> GetAppointmentByIdAsync(int userId, bool isAdmin, int id);
         Task<PagedResponse<AppointmentDto>> GetCustomerAppointmentsAsync(int customerUserId, string? status, int page, int pageSize);

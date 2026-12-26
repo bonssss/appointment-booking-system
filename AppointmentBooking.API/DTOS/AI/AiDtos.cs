@@ -21,11 +21,13 @@ namespace AppointmentBooking.API.DTOS.AI
         public decimal? Price { get; set; }
         public DateTime? StartAtUtc { get; set; }
         public DateTime? EndAtUtc { get; set; }
+        public string? TimeZoneId { get; set; }
     }
 
     public class AiMessageResponse
     {
         public int ConversationId { get; set; }
+        public int MessageId { get; set; }
         public string Reply { get; set; } = string.Empty;
         public IReadOnlyList<AiSuggestedSlotDto> Suggestions { get; set; } = [];
         public bool UsedFallback { get; set; }
