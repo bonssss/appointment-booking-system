@@ -31,7 +31,8 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: appointment-frontend/frontend/package-lock.json
-      - name: Install & Build Frontend
+      - name: Install, Lint & Build Frontend
         run: |
           npm ci
+          npm run lint
           npm run build
