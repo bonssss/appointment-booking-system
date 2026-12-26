@@ -9,7 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { loginHref } from "@/lib/navigation";
 
 // The assistant page has the full chat, and sign-in pages should stay focused.
-const HIDDEN_ON = ["/ai-assistant", "/login", "/register"];
+const HIDDEN_ON = ["/ai-assistant", "/login", "/register", "/forgot-password", "/reset-password"];
 
 /** Floating button that opens the assistant on any page. */
 export function ChatWidget() {

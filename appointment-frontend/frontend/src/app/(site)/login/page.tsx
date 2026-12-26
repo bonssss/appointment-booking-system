@@ -15,7 +15,11 @@ export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams.get("next");
-  const justRegistered = searchParams.has("registered");
+  const notice = searchParams.has("reset")
+    ? "Password changed. Sign in with your new password."
+    : searchParams.has("registered")
+      ? "Account created. Sign in to continue."
+      : null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -100,12 +104,12 @@ export default function LoginPage() {
           Enter your credentials to continue to Appointly.
         </p>
 
-        {justRegistered && !error && (
+        {notice && !error && (
           <div
             role="status"
             className="mt-4 animate-fade-up rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
           >
-            Account created. Sign in to continue.
+            {notice}
           </div>
         )}
         {error && (
@@ -170,6 +174,14 @@ export default function LoginPage() {
               placeholder="••••••••"
               className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-ink"
             />
+            <div className="mt-2 text-right">
+              <Link
+                href="/forgot-password"
+                className="text-xs font-semibold text-accent hover:text-heading"
+              >
+                Forgot password?
+              </Link>
+            </div>
           </div>
 
           <button
