@@ -18,7 +18,10 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: "Appointly — Appointment Scheduling That Works For You",
+  title: {
+    default: "Appointly — Appointment Scheduling That Works For You",
+    template: "%s · Appointly",
+  },
   description:
     "Discover service providers, check real-time availability, and book appointments with instant email reminders and AI slot discovery.",
 };

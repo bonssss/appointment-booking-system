@@ -38,6 +38,12 @@ export function Footer() {
           <Link href="/ai-assistant" className="hover:text-heading">
             AI Assistant
           </Link>
+          <Link href="/privacy" className="hover:text-heading">
+            Privacy
+          </Link>
+          <Link href="/terms" className="hover:text-heading">
+            Terms
+          </Link>
           {user ? (
             <Link
               href={dashboardHref}

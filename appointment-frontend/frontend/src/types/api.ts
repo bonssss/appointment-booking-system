@@ -53,6 +53,10 @@ export interface ProviderProfileDto {
   address?: string | null;
   photoUrl?: string | null;
   timeZoneId: string;
+  /** Free minutes the provider keeps between appointments. */
+  bufferMinutes: number;
+  /** Hours before a confirmed appointment when customer changes close. */
+  cancellationNoticeHours: number;
   isApproved: boolean;
   createdAtUtc: string;
   updatedAtUtc: string;
@@ -162,6 +166,8 @@ export interface AppointmentDto {
   createdAtUtc: string;
   updatedAtUtc: string;
   providerTimeZoneId: string;
+  /** Until when the customer can cancel or move it once it is confirmed. */
+  customerChangeDeadlineUtc: string;
   hasReview: boolean;
   statusHistory?: AppointmentStatusHistoryDto[] | null;
 }
@@ -181,6 +187,29 @@ export interface ReviewDto {
 export interface ProviderReviewsResponse extends PagedResponse<ReviewDto> {
   providerProfileId: number;
   averageRating: number;
+}
+
+export interface AdminReviewDto {
+  id: number;
+  customerName: string;
+  customerPhotoUrl?: string | null;
+  providerProfileId: number;
+  providerDisplayName: string;
+  rating: number;
+  comment?: string | null;
+  isVisible: boolean;
+  createdAtUtc: string;
+}
+
+export interface AuditEntryDto {
+  id: number;
+  adminName: string;
+  action: string;
+  targetType: string;
+  targetId: number;
+  targetName: string;
+  details?: string | null;
+  createdAtUtc: string;
 }
 
 export interface NotificationDto {

@@ -18,6 +18,7 @@ import {
 } from "@/lib/format";
 import { sizedImageUrl } from "@/lib/images";
 import { loginHref } from "@/lib/navigation";
+import { describeNotice } from "@/lib/policy";
 import type {
   AppointmentDto,
   AvailabilitySummaryResponse,
@@ -617,6 +618,9 @@ export default function ProviderDetailPage() {
                       ? "Sending request..."
                       : "Request booking"}
               </button>
+              <p className="text-center text-xs text-accent">
+                {describeNotice(provider.cancellationNoticeHours)}
+              </p>
             </div>
           )}
         </section>

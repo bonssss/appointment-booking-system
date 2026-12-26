@@ -13,6 +13,7 @@ import { apiFetch, ApiError, fetchAllPages } from "@/lib/api";
 import { formatDateTime, formatPrice, formatSlotTime } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { loginHref } from "@/lib/navigation";
+import { customerCanChange } from "@/lib/policy";
 import type {
   AppointmentDto,
   AvailabilitySummaryResponse,
@@ -528,8 +529,8 @@ export default function MyAppointmentsPage() {
       ) : (
         <div aria-busy={refreshing} className={`space-y-4 transition-opacity ${refreshing ? "opacity-60" : ""}`}>
           {appointments.map((apt, index) => {
-            const canModify =
-              apt.status === "Pending" || apt.status === "Confirmed";
+            const isOpen = apt.status === "Pending" || apt.status === "Confirmed";
+            const canModify = customerCanChange(apt, now);
             return (
               <article
                 key={apt.id}
@@ -553,6 +554,13 @@ export default function MyAppointmentsPage() {
                     {formatDateTime(apt.startAtUtc)} · {apt.durationMinutesSnapshot} min
                     {apt.priceSnapshot != null ? ` · ${formatPrice(apt.priceSnapshot)}` : ""}
                   </p>
+                  {apt.status === "Confirmed" && new Date(apt.startAtUtc).getTime() > now && (
+                    <p className="text-xs text-accent">
+                      {canModify
+                        ? `You can cancel or move it until ${formatDateTime(apt.customerChangeDeadlineUtc)}.`
+                        : "Too close to the start to change here. Please contact the provider."}
+                    </p>
+                  )}
                 </div>
                 </div>
 
@@ -603,7 +611,7 @@ export default function MyAppointmentsPage() {
                 {openTimeline === apt.id && (
                   <div className="mt-5 space-y-5 border-t border-line pt-5">
                     <AppointmentTimeline key={`${apt.id}-${apt.updatedAtUtc}`} appointmentId={apt.id} />
-                    {canModify && (
+                    {isOpen && (
                       <div className="flex flex-wrap gap-2">
                         <AddToCalendar appointment={apt} />
                       </div>
