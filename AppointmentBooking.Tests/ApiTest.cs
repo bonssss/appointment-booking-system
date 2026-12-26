@@ -11,7 +11,8 @@ namespace AppointmentBooking.Tests;
 [Collection(ApiCollection.Name)]
 public abstract class ApiTest(ApiFactory factory)
 {
-    protected const string Password = "Passw0rd!x";
+    /// <summary>Made up for each run, so no password is written in the code.</summary>
+    protected static readonly string Password = $"Test-{Guid.NewGuid():N}";
     private static int _clientNumber;
 
     protected ApiFactory Factory { get; } = factory;
@@ -75,8 +76,8 @@ public abstract class ApiTest(ApiFactory factory)
             NewClient(session.GetProperty("accessToken").GetString()));
     }
 
-    protected Task<HttpResponseMessage> LoginAsync(string email, string password = Password) =>
-        NewClient().PostAsJsonAsync("/api/v1/auth/login", new { email, password });
+    protected Task<HttpResponseMessage> LoginAsync(string email, string? password = null) =>
+        NewClient().PostAsJsonAsync("/api/v1/auth/login", new { email, password = password ?? Password });
 
     /// <summary>An approved provider, open 09:00-17:00 every day, with one 30-minute service.</summary>
     protected async Task<TestProvider> NewProviderAsync(int bufferMinutes = 0, int noticeHours = 0, string timeZone = "UTC")
