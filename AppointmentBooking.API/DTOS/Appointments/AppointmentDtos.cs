@@ -95,6 +95,9 @@ namespace AppointmentBooking.API.DTOS.Appointments
         public DateTime CreatedAtUtc { get; set; }
         public DateTime UpdatedAtUtc { get; set; }
         public string ProviderTimeZoneId { get; set; } = "UTC";
+
+        /// <summary>Until when the customer can cancel or move the appointment once it is confirmed.</summary>
+        public DateTime CustomerChangeDeadlineUtc { get; set; }
         public bool HasReview { get; set; }
         public IReadOnlyList<AppointmentStatusHistoryDto>? StatusHistory { get; set; }
     }

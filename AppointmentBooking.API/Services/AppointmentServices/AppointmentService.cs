@@ -14,7 +14,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
     {
         private const string ActiveServiceSql = """
                 SELECT s.id, s.provider_profile_id AS ProviderProfileId, s.duration_minutes AS DurationMinutes,
-                       p.time_zone_id AS TimeZoneId
+                       p.time_zone_id AS TimeZoneId, p.buffer_minutes AS BufferMinutes
                 FROM services s
                 INNER JOIN provider_profiles p ON p.id = s.provider_profile_id
                 INNER JOIN users u ON u.id = p.user_id
@@ -46,7 +46,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             }
 
             var tz = TimeZoneInfo.FindSystemTimeZoneById(svc.TimeZoneId);
-            var (windows, busyIntervals) = await LoadScheduleAsync(connection, providerId, tz, date, 1);
+            var (windows, busyIntervals) = await LoadScheduleAsync(connection, svc, tz, date, 1);
 
             return (new AvailableSlotsResponse
             {
@@ -55,7 +55,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 DurationMinutes = svc.DurationMinutes,
                 TimeZoneId = svc.TimeZoneId,
                 Date = date,
-                Slots = ComputeSlots(date, windows, busyIntervals, tz, svc.DurationMinutes, DateTime.UtcNow)
+                Slots = ComputeSlots(date, windows, busyIntervals, tz, svc, DateTime.UtcNow)
             }, null, StatusCodes.Status200OK);
         }
 
@@ -82,14 +82,14 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             }
 
             // Load the whole range once, then compute each day in memory.
-            var (windows, busyIntervals) = await LoadScheduleAsync(connection, providerId, tz, firstDay, days);
+            var (windows, busyIntervals) = await LoadScheduleAsync(connection, svc, tz, firstDay, days);
 
             var summary = new List<DayAvailabilityDto>(days);
             AvailableSlotDto? nextAvailable = null;
             for (var i = 0; i < days; i++)
             {
                 var day = firstDay.AddDays(i);
-                var slots = ComputeSlots(day, windows, busyIntervals, tz, svc.DurationMinutes, nowUtc);
+                var slots = ComputeSlots(day, windows, busyIntervals, tz, svc, nowUtc);
                 nextAvailable ??= slots.FirstOrDefault();
                 summary.Add(new DayAvailabilityDto { Date = day, OpenSlots = slots.Count });
             }
@@ -105,7 +105,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
         }
 
         private static async Task<(List<AvailabilityWindowRow> Windows, List<UtcIntervalRow> Busy)> LoadScheduleAsync(
-            IDbConnection connection, int providerId, TimeZoneInfo tz, DateOnly firstDay, int days)
+            IDbConnection connection, ServiceContextRow svc, TimeZoneInfo tz, DateOnly firstDay, int days)
         {
             const string availSql = """
                 SELECT day_of_week AS DayOfWeek, start_local_time AS StartLocalTime, end_local_time AS EndLocalTime,
@@ -122,18 +122,19 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                   AND start_at_utc < @RangeEndUtc
                   AND end_at_utc > @RangeStartUtc
                 UNION ALL
-                SELECT start_at_utc, end_at_utc
+                SELECT start_at_utc - @Buffer, end_at_utc + @Buffer
                 FROM appointments
                 WHERE provider_profile_id = @ProviderId
                   AND status IN ('Pending', 'Confirmed')
-                  AND start_at_utc < @RangeEndUtc
-                  AND end_at_utc > @RangeStartUtc;
+                  AND start_at_utc - @Buffer < @RangeEndUtc
+                  AND end_at_utc + @Buffer > @RangeStartUtc;
                 """;
 
-            var windows = (await connection.QueryAsync<AvailabilityWindowRow>(availSql, new { ProviderId = providerId })).ToList();
+            var windows = (await connection.QueryAsync<AvailabilityWindowRow>(availSql, new { ProviderId = svc.ProviderProfileId })).ToList();
             var busy = (await connection.QueryAsync<UtcIntervalRow>(busySql, new
             {
-                ProviderId = providerId,
+                ProviderId = svc.ProviderProfileId,
+                Buffer = TimeSpan.FromMinutes(svc.BufferMinutes),
                 RangeStartUtc = firstDay.ToDateTime(TimeOnly.MinValue).ToUtcDayBoundary(tz),
                 RangeEndUtc = firstDay.AddDays(days).ToDateTime(TimeOnly.MinValue).ToUtcDayBoundary(tz)
             })).ToList();
@@ -146,11 +147,12 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             List<AvailabilityWindowRow> windows,
             List<UtcIntervalRow> busyIntervals,
             TimeZoneInfo tz,
-            int durationMinutes,
+            ServiceContextRow svc,
             DateTime nowUtc)
         {
             var localDateStart = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-            var duration = TimeSpan.FromMinutes(durationMinutes);
+            var duration = TimeSpan.FromMinutes(svc.DurationMinutes);
+            var buffer = TimeSpan.FromMinutes(svc.BufferMinutes);
             var slots = new List<AvailableSlotDto>();
 
             var dayWindows = windows.Where(w =>
@@ -184,7 +186,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                         });
                     }
 
-                    cursorLocal = slotEndLocal;
+                    cursorLocal = slotEndLocal.Add(buffer);
                 }
             }
 
@@ -207,7 +209,8 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             {
                 const string serviceSql = """
                     SELECT s.id, s.provider_profile_id AS ProviderProfileId, s.name, s.duration_minutes AS DurationMinutes,
-                           s.price, p.time_zone_id AS TimeZoneId, p.user_id AS ProviderUserId
+                           s.price, p.time_zone_id AS TimeZoneId, p.user_id AS ProviderUserId,
+                           p.buffer_minutes AS BufferMinutes, p.cancellation_notice_hours AS CancellationNoticeHours
                     FROM services s
                     INNER JOIN provider_profiles p ON p.id = s.provider_profile_id
                     INNER JOIN users u ON u.id = p.user_id
@@ -234,7 +237,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 await connection.ExecuteAsync("SELECT pg_advisory_xact_lock(@ProviderId);", new { ProviderId = svc.ProviderProfileId }, transaction);
 
                 var (valid, error, statusCode) = await ValidateSlotBookableAsync(
-                    connection, transaction, svc.ProviderProfileId, svc.TimeZoneId, startAtUtc, endAtUtc, excludeAppointmentId: null);
+                    connection, transaction, svc.ProviderProfileId, svc.TimeZoneId, svc.BufferMinutes, startAtUtc, endAtUtc, excludeAppointmentId: null);
 
                 if (!valid)
                 {
@@ -248,12 +251,12 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                     INSERT INTO appointments (
                         public_reference, customer_user_id, provider_profile_id, service_id,
                         service_name_snapshot, duration_minutes_snapshot, price_snapshot,
-                        start_at_utc, end_at_utc, status, customer_note, created_at_utc, updated_at_utc
+                        start_at_utc, end_at_utc, status, customer_note, cancellation_notice_hours_snapshot, created_at_utc, updated_at_utc
                     )
                     VALUES (
                         @PublicReference, @CustomerUserId, @ProviderProfileId, @ServiceId,
                         @ServiceNameSnapshot, @DurationMinutesSnapshot, @PriceSnapshot,
-                        @StartAtUtc, @EndAtUtc, @Status, @CustomerNote, @Now, @Now
+                        @StartAtUtc, @EndAtUtc, @Status, @CustomerNote, @CancellationNoticeHours, @Now, @Now
                     )
                     RETURNING id;
                     """;
@@ -271,6 +274,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                     EndAtUtc = endAtUtc,
                     Status = AppointmentStatus.Pending,
                     CustomerNote = request.CustomerNote?.Trim(),
+                    svc.CancellationNoticeHours,
                     Now = now
                 }, transaction);
 
@@ -398,11 +402,16 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                     return (null, $"Appointments in '{existing.Status}' status cannot be rescheduled.", StatusCodes.Status409Conflict);
                 }
 
+                if (!isAdmin && existing.CustomerUserId == userId && CustomerChangeError(existing) is { } tooLate)
+                {
+                    return (null, tooLate, StatusCodes.Status409Conflict);
+                }
+
                 await connection.ExecuteAsync("SELECT pg_advisory_xact_lock(@ProviderId);", new { ProviderId = existing.ProviderProfileId }, transaction);
 
                 var newEndUtc = newStartUtc.AddMinutes(existing.DurationMinutesSnapshot);
                 var (valid, error, statusCode) = await ValidateSlotBookableAsync(
-                    connection, transaction, existing.ProviderProfileId, existing.TimeZoneId, newStartUtc, newEndUtc, excludeAppointmentId: id);
+                    connection, transaction, existing.ProviderProfileId, existing.TimeZoneId, existing.BufferMinutes, newStartUtc, newEndUtc, excludeAppointmentId: id);
 
                 if (!valid)
                 {
@@ -423,11 +432,11 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                     INSERT INTO appointments (
                         public_reference, customer_user_id, provider_profile_id, service_id,
                         service_name_snapshot, duration_minutes_snapshot, price_snapshot,
-                        start_at_utc, end_at_utc, status, customer_note, created_at_utc, updated_at_utc
+                        start_at_utc, end_at_utc, status, customer_note, cancellation_notice_hours_snapshot, created_at_utc, updated_at_utc
                     )
                     SELECT @PublicReference, customer_user_id, provider_profile_id, service_id,
                            service_name_snapshot, duration_minutes_snapshot, price_snapshot,
-                           @StartAtUtc, @EndAtUtc, @Status, customer_note, @Now, @Now
+                           @StartAtUtc, @EndAtUtc, @Status, customer_note, cancellation_notice_hours_snapshot, @Now, @Now
                     FROM appointments
                     WHERE id = @OldId
                     RETURNING id;
@@ -503,6 +512,11 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 return (null, $"Cannot transition appointment from '{owner.Status}' to '{newStatus}'.", StatusCodes.Status409Conflict);
             }
 
+            if (newStatus == AppointmentStatus.CancelledByCustomer && CustomerChangeError(owner) is { } tooLate)
+            {
+                return (null, tooLate, StatusCodes.Status409Conflict);
+            }
+
             // An outcome can only be recorded once the appointment has begun; otherwise a
             // future visit could be marked completed and reviewed before it happened.
             if ((newStatus is AppointmentStatus.Completed or AppointmentStatus.NoShow) && owner.StartAtUtc > DateTime.UtcNow)
@@ -534,11 +548,35 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             return (dto, null, StatusCodes.Status200OK);
         }
 
+        /// <summary>
+        /// Explains why a customer can no longer cancel or move a confirmed appointment, or returns null
+        /// when they still can. Requests the provider has not accepted yet can always be withdrawn.
+        /// </summary>
+        private static string? CustomerChangeError(AppointmentOwnershipRow appointment)
+        {
+            if (appointment.Status != AppointmentStatus.Confirmed)
+            {
+                return null;
+            }
+
+            var timeLeft = appointment.StartAtUtc - DateTime.UtcNow;
+            if (timeLeft <= TimeSpan.Zero)
+            {
+                return "This appointment has already started, so it can no longer be changed.";
+            }
+
+            var hours = appointment.CancellationNoticeHours;
+            return timeLeft < TimeSpan.FromHours(hours)
+                ? $"Changes close {hours} hour{(hours == 1 ? "" : "s")} before the appointment. Please contact the provider directly."
+                : null;
+        }
+
         private static async Task<(bool Valid, string? Error, int StatusCode)> ValidateSlotBookableAsync(
             IDbConnection connection,
             IDbTransaction transaction,
             int providerProfileId,
             string timeZoneId,
+            int bufferMinutes,
             DateTime startAtUtc,
             DateTime endAtUtc,
             int? excludeAppointmentId)
@@ -607,8 +645,8 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 WHERE provider_profile_id = @ProviderId
                   AND status IN ('Pending', 'Confirmed')
                   AND (@ExcludeId IS NULL OR id <> @ExcludeId)
-                  AND start_at_utc < @EndAtUtc
-                  AND end_at_utc > @StartAtUtc
+                  AND start_at_utc < @EndAtUtc + @Buffer
+                  AND end_at_utc > @StartAtUtc - @Buffer
                 LIMIT 1;
                 """;
 
@@ -616,13 +654,16 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             {
                 ProviderId = providerProfileId,
                 ExcludeId = excludeAppointmentId,
+                Buffer = TimeSpan.FromMinutes(bufferMinutes),
                 StartAtUtc = startAtUtc,
                 EndAtUtc = endAtUtc
             }, transaction);
 
             if (hasOverlap.HasValue)
             {
-                return (false, "The selected time slot conflicts with an existing appointment.", StatusCodes.Status409Conflict);
+                return (false, bufferMinutes > 0
+                    ? $"The selected time is too close to another appointment. This provider keeps {bufferMinutes} minutes between appointments."
+                    : "The selected time slot conflicts with an existing appointment.", StatusCodes.Status409Conflict);
             }
 
             return (true, null, StatusCodes.Status200OK);
@@ -656,6 +697,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                        a.price_snapshot AS PriceSnapshot, a.start_at_utc AS StartAtUtc, a.end_at_utc AS EndAtUtc,
                        a.status, a.customer_note AS CustomerNote, a.created_at_utc AS CreatedAtUtc, a.updated_at_utc AS UpdatedAtUtc,
                        p.time_zone_id AS ProviderTimeZoneId,
+                       a.start_at_utc - make_interval(hours => a.cancellation_notice_hours_snapshot) AS CustomerChangeDeadlineUtc,
                        EXISTS (SELECT 1 FROM reviews r WHERE r.appointment_id = a.id) AS HasReview
                 {fromClause}
                 ORDER BY a.start_at_utc DESC
@@ -685,7 +727,8 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 SELECT a.id, a.public_reference AS PublicReference, a.customer_user_id AS CustomerUserId,
                        a.provider_profile_id AS ProviderProfileId, p.user_id AS ProviderUserId,
                        p.time_zone_id AS TimeZoneId, a.duration_minutes_snapshot AS DurationMinutesSnapshot,
-                       a.start_at_utc AS StartAtUtc, a.status
+                       a.start_at_utc AS StartAtUtc, a.status, p.buffer_minutes AS BufferMinutes,
+                       a.cancellation_notice_hours_snapshot AS CancellationNoticeHours
                 FROM appointments a
                 INNER JOIN provider_profiles p ON p.id = a.provider_profile_id
                 WHERE a.id = @Id
@@ -708,6 +751,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                        a.price_snapshot AS PriceSnapshot, a.start_at_utc AS StartAtUtc, a.end_at_utc AS EndAtUtc,
                        a.status, a.customer_note AS CustomerNote, a.created_at_utc AS CreatedAtUtc, a.updated_at_utc AS UpdatedAtUtc,
                        p.time_zone_id AS ProviderTimeZoneId,
+                       a.start_at_utc - make_interval(hours => a.cancellation_notice_hours_snapshot) AS CustomerChangeDeadlineUtc,
                        EXISTS (SELECT 1 FROM reviews r WHERE r.appointment_id = a.id) AS HasReview
                 FROM appointments a
                 INNER JOIN users cu ON cu.id = a.customer_user_id
@@ -759,6 +803,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             public int Id { get; set; }
             public int ProviderProfileId { get; set; }
             public int DurationMinutes { get; set; }
+            public int BufferMinutes { get; set; }
             public string TimeZoneId { get; set; } = "UTC";
         }
 
@@ -767,6 +812,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             public string Name { get; set; } = string.Empty;
             public decimal? Price { get; set; }
             public int ProviderUserId { get; set; }
+            public int CancellationNoticeHours { get; set; }
         }
 
         private sealed class AvailabilityWindowRow
@@ -793,6 +839,8 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             public int ProviderUserId { get; set; }
             public string TimeZoneId { get; set; } = "UTC";
             public int DurationMinutesSnapshot { get; set; }
+            public int BufferMinutes { get; set; }
+            public int CancellationNoticeHours { get; set; }
             public DateTime StartAtUtc { get; set; }
             public string Status { get; set; } = string.Empty;
         }

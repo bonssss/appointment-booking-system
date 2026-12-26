@@ -1,6 +1,7 @@
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.DTOS.Common;
 using AppointmentBooking.API.DTOS.Services;
+using AppointmentBooking.API.Services.AdminServices;
 using Dapper;
 
 namespace AppointmentBooking.API.Services.CatalogServices
@@ -40,7 +41,7 @@ namespace AppointmentBooking.API.Services.CatalogServices
             return (await connection.QueryAsync<ServiceCategoryDto>(sql, new { IncludeInactive = includeInactive })).ToList();
         }
 
-        public async Task<(ServiceCategoryDto? Category, string? Error, int StatusCode)> CreateCategoryAsync(CreateCategoryRequest request)
+        public async Task<(ServiceCategoryDto? Category, string? Error, int StatusCode)> CreateCategoryAsync(int adminUserId, CreateCategoryRequest request)
         {
             using var connection = _context.CreateConnection();
             var name = request.Name.Trim();
@@ -57,16 +58,20 @@ namespace AppointmentBooking.API.Services.CatalogServices
                 RETURNING id, name, description, is_active AS IsActive;
                 """;
 
+            connection.Open();
+            using var transaction = connection.BeginTransaction();
             var category = await connection.QuerySingleAsync<ServiceCategoryDto>(insertSql, new
             {
                 Name = name,
                 Description = request.Description?.Trim()
-            });
+            }, transaction);
+            await AdminAudit.RecordAsync(connection, transaction, adminUserId, "CategoryCreated", "Category", category.Id, category.Name);
+            transaction.Commit();
 
             return (category, null, StatusCodes.Status201Created);
         }
 
-        public async Task<(ServiceCategoryDto? Category, string? Error, int StatusCode)> UpdateCategoryAsync(int id, UpdateCategoryRequest request)
+        public async Task<(ServiceCategoryDto? Category, string? Error, int StatusCode)> UpdateCategoryAsync(int adminUserId, int id, UpdateCategoryRequest request)
         {
             using var connection = _context.CreateConnection();
             const string sql = """
@@ -76,27 +81,43 @@ namespace AppointmentBooking.API.Services.CatalogServices
                 RETURNING id, name, description, is_active AS IsActive;
                 """;
 
+            connection.Open();
+            using var transaction = connection.BeginTransaction();
             var updated = await connection.QueryFirstOrDefaultAsync<ServiceCategoryDto>(sql, new
             {
                 Id = id,
                 Name = request.Name.Trim(),
                 Description = request.Description?.Trim(),
                 request.IsActive
-            });
+            }, transaction);
 
-            return updated is null
-                ? (null, "Service category not found.", StatusCodes.Status404NotFound)
-                : (updated, null, StatusCodes.Status200OK);
+            if (updated is null)
+            {
+                return (null, "Service category not found.", StatusCodes.Status404NotFound);
+            }
+
+            await AdminAudit.RecordAsync(connection, transaction, adminUserId, "CategoryUpdated", "Category", id, updated.Name,
+                updated.IsActive ? null : "Inactive");
+            transaction.Commit();
+            return (updated, null, StatusCodes.Status200OK);
         }
 
-        public async Task<(bool Success, string? Error, int StatusCode)> DeleteCategoryAsync(int id)
+        public async Task<(bool Success, string? Error, int StatusCode)> DeleteCategoryAsync(int adminUserId, int id)
         {
             using var connection = _context.CreateConnection();
-            const string sql = "UPDATE service_categories SET is_active = FALSE WHERE id = @Id;";
-            var rows = await connection.ExecuteAsync(sql, new { Id = id });
-            return rows > 0
-                ? (true, null, StatusCodes.Status204NoContent)
-                : (false, "Service category not found.", StatusCodes.Status404NotFound);
+            connection.Open();
+            using var transaction = connection.BeginTransaction();
+            var name = await connection.ExecuteScalarAsync<string?>(
+                "UPDATE service_categories SET is_active = FALSE WHERE id = @Id RETURNING name;",
+                new { Id = id }, transaction);
+            if (name is null)
+            {
+                return (false, "Service category not found.", StatusCodes.Status404NotFound);
+            }
+
+            await AdminAudit.RecordAsync(connection, transaction, adminUserId, "CategoryDeactivated", "Category", id, name);
+            transaction.Commit();
+            return (true, null, StatusCodes.Status204NoContent);
         }
 
         public async Task<PagedResponse<ServiceDto>> GetServicesAsync(string? search, int? categoryId, int? providerId, int page, int pageSize, int? viewerUserId = null, bool isAdmin = false)

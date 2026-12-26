@@ -238,6 +238,18 @@ export default function RegisterPage() {
         />
 
         <p className="mt-6 text-center text-sm text-body">
+          By creating an account you agree to the{" "}
+          <Link href="/terms" className="underline underline-offset-4 hover:text-heading">
+            terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-heading">
+            privacy policy
+          </Link>
+          .
+        </p>
+
+        <p className="mt-3 text-center text-sm text-body">
           Already have an account?{" "}
           <Link
             href="/login"

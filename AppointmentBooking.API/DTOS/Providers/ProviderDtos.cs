@@ -20,6 +20,14 @@ namespace AppointmentBooking.API.DTOS.Providers
         [Required]
         [MaxLength(100)]
         public string TimeZoneId { get; set; } = "UTC";
+
+        /// <summary>Free time kept between appointments. Leave out to keep the current value.</summary>
+        [Range(0, 240)]
+        public int? BufferMinutes { get; set; }
+
+        /// <summary>How long before a confirmed appointment customers can still change it. Leave out to keep the current value.</summary>
+        [Range(0, 168)]
+        public int? CancellationNoticeHours { get; set; }
     }
 
     public class ProviderProfileDto
@@ -32,6 +40,8 @@ namespace AppointmentBooking.API.DTOS.Providers
         public string? Address { get; set; }
         public string? PhotoUrl { get; set; }
         public string TimeZoneId { get; set; } = "UTC";
+        public int BufferMinutes { get; set; }
+        public int CancellationNoticeHours { get; set; }
         public bool IsApproved { get; set; }
         public DateTime CreatedAtUtc { get; set; }
         public DateTime UpdatedAtUtc { get; set; }

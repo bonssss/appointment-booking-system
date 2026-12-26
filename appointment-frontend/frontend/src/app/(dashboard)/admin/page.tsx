@@ -10,6 +10,8 @@ import {
 } from "@/components/DashboardCharts";
 import { CountUp } from "@/components/CountUp";
 import { DashboardShell, type SidebarTab } from "@/components/DashboardShell";
+import { AdminActivity } from "@/components/admin/AdminActivity";
+import { ReviewModeration } from "@/components/admin/ReviewModeration";
 import { useAuth } from "@/context/AuthContext";
 import { Icon, type IconName } from "@/components/Icon";
 import { apiFetch, ApiError, fetchAllPages } from "@/lib/api";
@@ -266,6 +268,8 @@ export default function AdminPortalPage() {
     { id: "users", label: "Users & Roles", icon: "users", badge: users.length },
     { id: "providers", label: "Providers", icon: "shield", badge: awaitingApproval },
     { id: "categories", label: "Categories", icon: "briefcase", badge: categories.length },
+    { id: "reviews", label: "Reviews", icon: "chat" },
+    { id: "activity", label: "Activity", icon: "clock" },
   ];
 
   return (
@@ -277,7 +281,7 @@ export default function AdminPortalPage() {
       onTabChange={setActiveTab}
       searchValue={search}
       onSearchChange={setSearch}
-      searchPlaceholder="Search users, providers, categories..."
+      searchPlaceholder="Search users, providers, reviews..."
       quickActionLabel="New Category"
       onQuickAction={() => setActiveTab("categories")}
       sidebarCardTitle="Role Governance"
@@ -578,6 +582,9 @@ export default function AdminPortalPage() {
           ))}
         </div>
       )}
+
+      {activeTab === "reviews" && <ReviewModeration search={search} />}
+      {activeTab === "activity" && <AdminActivity />}
 
       {activeTab === "categories" && (
         <div className="space-y-4 rounded-2xl border border-line bg-surface p-6">

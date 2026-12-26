@@ -19,7 +19,7 @@ appointment-setter/
 │   ├── Services/                      # Business logic & Dapper data access
 │   ├── Models/                        # Domain models
 │   ├── DTOS/                          # Request/response DTOs
-│   ├── Database/                      # PostgreSQL SQL schema scripts (001–009)
+│   ├── Database/                      # PostgreSQL SQL schema scripts (001–011)
 │   ├── Context/DapperContext.cs       # Npgsql connection factory
 │   ├── Middleware/                    # Global RFC 7807 ProblemDetails exception handler
 │   ├── Health/                        # DB health check for /health
@@ -32,6 +32,7 @@ appointment-setter/
 │       ├── src/components/            # Navbar, Footer, AuthSplitLayout, DashboardShell, DashboardCharts, StatusBadge
 │       ├── src/context/AuthContext.tsx
 │       └── src/lib/api.ts             # Fetch client with automatic JWT refresh-token rotation
+├── AppointmentBooking.Tests/          # API tests (xUnit) against a real, temporary PostgreSQL database
 ├── .env.example
 └── README.md
 ```
@@ -55,18 +56,21 @@ appointment-setter/
 - **Email & In-App Notifications:** Automatically notifies both customers and providers on booking creation, confirmation, rejection, rescheduling, cancellation, completion, and no-show using branded responsive HTML email templates (with plain-text fallback), provider-local time formatting, status pills, and direct dashboard actions. Configure `Smtp:*` and `App__FrontendUrl` for your deployment.
 - **AI Assistant:** A Gemini chatbot, on `/ai-assistant` and in a floating window on other pages, for every signed-in role. It answers questions about Appointly only, from the facts in `Services/AiServices/AssistantKnowledge.cs` (update them when behaviour changes), and finds live slots via read-only tools. It never creates a booking without the customer pressing **Book**. Without a `Gemini:ApiKey` it falls back to basic automatic answers.
 - **Role-Based Dashboards:** Dedicated `/provider` and `/admin` workspaces with KPI cards, sparklines, status breakdown charts, hourly schedule grid, and user/category governance.
-
+- **Booking Rules:** Each provider can keep free time between appointments and require notice for cancelling or moving a confirmed visit. The notice is copied to each booking, so later changes never affect existing ones. Requires `Database/011_booking_rules_and_audit.sql`.
+- **Moderation & Activity Log:** Admins can hide or restore reviews, and every admin change to users, providers, reviews and categories is recorded with who made it.
+- **Background Email:** Messages are queued in memory and sent by a background worker, so bookings never wait for the mail server. A normal shutdown sends what is left.
+- **Password Reset:** `/forgot-password` emails a single-use link that expires after 30 minutes. Only a hash of the link is stored, and resetting signs the account out everywhere. Needs `Smtp:*`, and `App:FrontendUrl` for the link address. Requires `Database/010_password_reset.sql`.
 - **Image Uploads:** Profile photos, provider photos and service images, stored in Cloudinary. Uploads pass through the API, which checks ownership, size (5 MB) and the real file type, and deletes the old file when an image is replaced. Configure `Cloudinary:*`; without it everything else works and uploads explain that they are not set up. Storage sits behind `IImageStorage`. Requires `Database/009_images.sql`.
 - **Appointment Reminders:** A background service sends customers one in-app + email reminder ahead of each confirmed appointment. Configure `Reminders:Enabled`, `Reminders:LeadHours` (default 24) and `Reminders:PollMinutes` (default 5). Requires `Database/008_appointment_reminders.sql`.
 - **Faster Booking:** Openings per day at a glance, one-click "next available" slot, live countdown to the next visit, activity timeline, and Google Calendar / `.ics` export.
 - **Themes & Command Menu:** Light and dark themes driven by the design tokens in `globals.css`, plus a `Ctrl/⌘ K` menu to jump to pages and providers.
-- **Rate Limiting & CI:** Built-in ASP.NET Core per-client fixed-window rate limiting (`429 Too Many Requests`) on `/api/v1/auth/*` and `/api/v1/ai/*`, plus GitHub Actions CI and Docker Compose support.
+- **Rate Limiting & CI:** Built-in ASP.NET Core per-client fixed-window rate limiting (`429 Too Many Requests`) on `/api/v1/auth/*` and `/api/v1/ai/*`, plus GitHub Actions CI and Docker Compose support. Behind a proxy or load balancer, set `ReverseProxy:Count` to the number of proxies so limits apply per visitor.
 
 ## Getting Started
 
 ### Option A — Run Everything with Docker Compose
 
-Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD`, `ConnectionStrings__DefaultConnection` (e.g. `Host=postgres;Port=5432;Database=appointment_booking;Username=postgres;Password=<your password>`), and `Jwt__Key` (at least 32 random characters, e.g. `openssl rand -hex 32`). Then start PostgreSQL (auto-initialized with `001`–`009` SQL schemas), the API, and the Next.js frontend:
+Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD`, `ConnectionStrings__DefaultConnection` (e.g. `Host=postgres;Port=5432;Database=appointment_booking;Username=postgres;Password=<your password>`), and `Jwt__Key` (at least 32 random characters, e.g. `openssl rand -hex 32`). Then start PostgreSQL (auto-initialized with `001`–`011` SQL schemas), the API, and the Next.js frontend:
 
 ```bash
 cp .env.example .env
@@ -82,7 +86,7 @@ docker compose up --build
 #### Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- [Node.js 20+](https://nodejs.org/) (tested on Node 24)
+- [Node.js 22.22+ or 24.15+](https://nodejs.org/)
 - [PostgreSQL 15+](https://www.postgresql.org/download/) (or Docker)
 
 ### 1. Set Up PostgreSQL & Apply Schemas
@@ -102,9 +106,11 @@ PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Data
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/007_oauth_role_pending.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/008_appointment_reminders.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/009_images.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/010_password_reset.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/011_booking_rules_and_audit.sql
 ```
 
-Upgrading an existing database? Re-run `001`–`009` in order — they are idempotent and add newer columns/constraints (such as `users.phone_number` and `ck_appointments_status`).
+Upgrading an existing database? Re-run `001`–`011` in order — they are idempotent and add newer columns/constraints (such as `users.phone_number` and `ck_appointments_status`).
 
 ### 2. Configure Backend Secrets & Run the API
 
@@ -178,3 +184,18 @@ Verified Google accounts are linked to an existing user with the same email (kee
 
 - [Software Requirements Specification (SRS) & Software Design Document (SDD)](./AppointmentBooking.API/appointment_booking_srs_sdd.md)
 - [Backend API Notes](./AppointmentBooking.API/ReadME.md)
+
+## Tests
+
+```bash
+# API: starts PostgreSQL in Docker by default
+dotnet test AppointmentBooking.Tests
+
+# API, using a PostgreSQL server you already have (the user must be able to create databases)
+TEST_POSTGRES="Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=postgres" dotnet test AppointmentBooking.Tests
+
+# Website
+cd appointment-frontend/frontend && npm test
+```
+
+API tests create a new database for each run and drop it afterwards. They never open your own database, and they ignore your user secrets, so no real email, AI or image service is used. Both suites run in CI.

@@ -20,6 +20,7 @@ import { formatDateTime, formatPrice, zonedToUtcIso } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { removeImage, uploadImage } from "@/lib/images";
 import { loginHref } from "@/lib/navigation";
+import { formatNotice } from "@/lib/policy";
 import type {
   AppointmentDto,
   NotificationDto,
@@ -49,6 +50,10 @@ const GRID_END = 17;
 const ON_CALENDAR = new Set(["Pending", "Confirmed", "Completed", "NoShow"]);
 
 /** Validate a time zone; return null for missing/invalid ids so callers fall back. */
+/** The choices plus the saved value, which may have been set through the API. */
+const withCurrent = (choices: number[], current: number) =>
+  [...new Set([...choices, current])].sort((a, b) => a - b);
+
 function safeTimeZone(timeZoneId?: string | null): string | null {
   if (!timeZoneId) return null;
   try {
@@ -168,6 +173,8 @@ export default function ProviderPortalPage() {
   const [address, setAddress] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [timeZoneId, setTimeZoneId] = useState("UTC");
+  const [bufferMinutes, setBufferMinutes] = useState(0);
+  const [noticeHours, setNoticeHours] = useState(0);
 
   const [svcName, setSvcName] = useState("");
   const [svcCategoryId, setSvcCategoryId] = useState<number>(1);
@@ -218,6 +225,8 @@ export default function ProviderPortalPage() {
           setAddress(data.profile.address ?? "");
           setPhoneNumber(data.profile.phoneNumber ?? "");
           setTimeZoneId(data.profile.timeZoneId);
+          setBufferMinutes(data.profile.bufferMinutes);
+          setNoticeHours(data.profile.cancellationNoticeHours);
         }
       })
       .catch((err) => {
@@ -243,6 +252,8 @@ export default function ProviderPortalPage() {
         phoneNumber: phoneNumber || null,
         address: address || null,
         timeZoneId,
+        bufferMinutes,
+        cancellationNoticeHours: noticeHours,
       };
       if (myProfile) {
         await apiFetch<ProviderProfileDto>("/api/v1/providers/me", {
@@ -1560,6 +1571,43 @@ export default function ProviderPortalPage() {
             placeholder="Description"
             className="w-full rounded-2xl border border-line-strong bg-canvas px-4 py-2.5 text-sm"
           />
+          <fieldset className="grid gap-4 rounded-2xl border border-line p-4 sm:grid-cols-2">
+            <legend className="px-1 text-xs font-semibold text-accent">Booking rules</legend>
+            <label className="block text-sm font-semibold text-heading">
+              Time between appointments
+              <select
+                value={bufferMinutes}
+                onChange={(e) => setBufferMinutes(Number(e.target.value))}
+                className="mt-1.5 w-full rounded-2xl border border-line-strong bg-canvas px-4 py-2.5 text-sm font-normal"
+              >
+                {withCurrent([0, 5, 10, 15, 20, 30, 45, 60, 90, 120], bufferMinutes).map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes === 0 ? "None" : `${minutes} minutes`}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1.5 block text-xs font-normal text-body">
+                Kept free before and after each appointment.
+              </span>
+            </label>
+            <label className="block text-sm font-semibold text-heading">
+              Cancellation notice
+              <select
+                value={noticeHours}
+                onChange={(e) => setNoticeHours(Number(e.target.value))}
+                className="mt-1.5 w-full rounded-2xl border border-line-strong bg-canvas px-4 py-2.5 text-sm font-normal"
+              >
+                {withCurrent([0, 1, 2, 4, 12, 24, 48, 72, 168], noticeHours).map((hours) => (
+                  <option key={hours} value={hours}>
+                    {hours === 0 ? "None" : formatNotice(hours)}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1.5 block text-xs font-normal text-body">
+                After this, customers can&apos;t cancel or move a confirmed visit. Applies to new bookings.
+              </span>
+            </label>
+          </fieldset>
           <button
             type="submit"
             className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white"
