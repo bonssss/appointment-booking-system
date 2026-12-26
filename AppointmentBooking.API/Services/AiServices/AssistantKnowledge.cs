@@ -17,7 +17,7 @@ namespace AppointmentBooking.API.Services.AiServices
             new("Technology", ["technology", "tech stack", "built with", "framework", "database", "gemini", "which ai"],
                 "Appointly is built with a Next.js and React website, an ASP.NET Core (.NET) API and a PostgreSQL database. This assistant uses Google Gemini."),
             new("Accounts", ["account", "sign up", "signup", "register", "log in", "login", "sign in", "google", "password", "email address", "change my name", "phone number"],
-                "Create an account at /register as a Customer or a Provider, with an email and a password of at least 8 characters, or with Google. Sign in at /login. At /account, change your name, phone number and profile photo. There is currently no page for resetting a password or changing an email or password."),
+                "Create an account at /register as a Customer or a Provider, with an email and a password of at least 8 characters, or with Google. Sign in at /login. At /account, change your name, phone number and profile photo. To reset a forgotten password or change your current one, go to /forgot-password: a link is emailed to you that works once and expires after 30 minutes. There is currently no way to change your email address."),
             new("Photos", ["photo", "photos", "picture", "image", "images", "avatar", "upload", "logo"],
                 "Everyone can add a profile photo at /account. Providers can also add a provider photo in the Profile tab and an image for each service in the Services tab, both at /provider. JPG, PNG and WebP images work."),
             new("Booking", ["book", "booking", "request", "find a provider", "make an appointment"],

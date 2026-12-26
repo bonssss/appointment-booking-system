@@ -15,10 +15,12 @@ namespace AppointmentBooking.API.Controllers
     public class AuthController : ControllerBase
     {
         private readonly IAuthServices _authServices;
+        private readonly IPasswordResetService _passwordResetService;
 
-        public AuthController(IAuthServices authServices)
+        public AuthController(IAuthServices authServices, IPasswordResetService passwordResetService)
         {
             _authServices = authServices;
+            _passwordResetService = passwordResetService;
         }
 
         [HttpPost("auth/register")]
@@ -75,6 +77,29 @@ namespace AppointmentBooking.API.Controllers
         {
             var (response, error, statusCode) = await _authServices.CompleteGoogleRoleAsync(request.IdToken, request.Role);
             return response is null ? Problem(detail: error, statusCode: statusCode) : Ok(response);
+        }
+
+        [HttpPost("auth/forgot-password")]
+        [AllowAnonymous]
+        [ProducesResponseType(StatusCodes.Status202Accepted)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+        public IActionResult ForgotPassword([FromBody] ForgotPasswordRequest request)
+        {
+            var (error, statusCode) = _passwordResetService.RequestReset(request.Email);
+            return error is null
+                ? Accepted(new { message = "If an account uses this email, a reset link is on its way." })
+                : Problem(detail: error, statusCode: statusCode);
+        }
+
+        [HttpPost("auth/reset-password")]
+        [AllowAnonymous]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+        {
+            var (error, statusCode) = await _passwordResetService.ResetAsync(request.Token, request.Password);
+            return error is null ? NoContent() : Problem(detail: error, statusCode: statusCode);
         }
 
         [HttpPost("auth/refresh")]
