@@ -14,10 +14,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      - name: Restore & Build API
-        run: |
-          dotnet restore AppointmentBooking.API/AppointmentBooking.API.csproj
-          dotnet build AppointmentBooking.API/AppointmentBooking.API.csproj --configuration Release --no-restore
+      - name: Build API & Tests
+        run: dotnet build AppointmentBooking.Tests/AppointmentBooking.Tests.csproj --configuration Release
+      # Starts its own PostgreSQL in Docker, which GitHub's Ubuntu runners include.
+      - name: Test API
+        run: dotnet test AppointmentBooking.Tests/AppointmentBooking.Tests.csproj --configuration Release --no-build
 
   frontend:
     runs-on: ubuntu-latest
@@ -31,8 +32,9 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: appointment-frontend/frontend/package-lock.json
-      - name: Install, Lint & Build Frontend
+      - name: Install, Lint, Test & Build Frontend
         run: |
           npm ci
           npm run lint
+          npm test
           npm run build

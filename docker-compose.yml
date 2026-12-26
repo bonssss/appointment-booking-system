@@ -39,7 +39,11 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5036}
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+        NEXT_PUBLIC_CONTACT_EMAIL: ${NEXT_PUBLIC_CONTACT_EMAIL:-}
     container_name: appointly-frontend
+    environment:
+      # The website server reaches the API inside the Docker network, not at localhost.
+      API_INTERNAL_URL: http://api:8080
     depends_on:
       - api
     ports:
