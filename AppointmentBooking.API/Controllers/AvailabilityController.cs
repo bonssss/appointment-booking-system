@@ -31,6 +31,16 @@ namespace AppointmentBooking.API.Controllers
             return slots is null ? Problem(detail: error, statusCode: statusCode) : Ok(slots);
         }
 
+        [HttpGet("providers/{id:int}/availability-summary")]
+        [AllowAnonymous]
+        [ProducesResponseType(typeof(AvailabilitySummaryResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetAvailabilitySummary(int id, [FromQuery] int serviceId, [FromQuery] DateOnly? from, [FromQuery] int days = 14)
+        {
+            var (summary, error, statusCode) = await _appointmentService.GetAvailabilitySummaryAsync(id, serviceId, from, days);
+            return summary is null ? Problem(detail: error, statusCode: statusCode) : Ok(summary);
+        }
+
         [HttpGet("providers/{id:int}/availability")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(ProviderScheduleDto), StatusCodes.Status200OK)]

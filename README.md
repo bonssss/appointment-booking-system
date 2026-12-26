@@ -19,7 +19,7 @@ appointment-setter/
 │   ├── Services/                      # Business logic & Dapper data access
 │   ├── Models/                        # Domain models
 │   ├── DTOS/                          # Request/response DTOs
-│   ├── Database/                      # PostgreSQL SQL schema scripts (001–005)
+│   ├── Database/                      # PostgreSQL SQL schema scripts (001–008)
 │   ├── Context/DapperContext.cs       # Npgsql connection factory
 │   ├── Middleware/                    # Global RFC 7807 ProblemDetails exception handler
 │   ├── Health/                        # DB health check for /health
@@ -52,17 +52,20 @@ appointment-setter/
 
 - **Conflict-Free Booking Engine:** Database-level `EXCLUDE USING gist` constraint + `pg_advisory_xact_lock` transactions prevent overlapping `Pending`/`Confirmed` bookings (`409 Conflict` on conflicts).
 - **Time-Zone-Aware Availability:** Calculates open slots from `weekly_availability`, `blocked_times`, and active appointments in the provider's `TimeZoneId`, storing all timestamps in UTC.
-- **Email & In-App Notifications:** Automatically notifies customers and providers on booking creation, confirmation, rejection, rescheduling, cancellation, and completion.
-- **Confirmation-Safe AI Receptionist:** Gemini searches active services and live slots via read-only tools and never creates bookings without explicit customer confirmation.
+- **Email & In-App Notifications:** Automatically notifies both customers and providers on booking creation, confirmation, rejection, rescheduling, cancellation, completion, and no-show using branded responsive HTML email templates (with plain-text fallback), provider-local time formatting, status pills, and direct dashboard actions. Configure `Smtp:*` and `App__FrontendUrl` for your deployment.
+- **AI Assistant:** A Gemini chatbot, on `/ai-assistant` and in a floating window on other pages, for every signed-in role. It answers questions about Appointly only, from the facts in `Services/AiServices/AssistantKnowledge.cs` (update them when behaviour changes), and finds live slots via read-only tools. It never creates a booking without the customer pressing **Book**. Without a `Gemini:ApiKey` it falls back to basic automatic answers.
 - **Role-Based Dashboards:** Dedicated `/provider` and `/admin` workspaces with KPI cards, sparklines, status breakdown charts, hourly schedule grid, and user/category governance.
 
-- **Rate Limiting & CI:** Built-in ASP.NET Core fixed-window rate limiting (`429 Too Many Requests`) on `/api/v1/auth/*` and `/api/v1/ai/*`, plus GitHub Actions CI and Docker Compose support.
+- **Appointment Reminders:** A background service sends customers one in-app + email reminder ahead of each confirmed appointment. Configure `Reminders:Enabled`, `Reminders:LeadHours` (default 24) and `Reminders:PollMinutes` (default 5). Requires `Database/008_appointment_reminders.sql`.
+- **Faster Booking:** Openings per day at a glance, one-click "next available" slot, live countdown to the next visit, activity timeline, and Google Calendar / `.ics` export.
+- **Themes & Command Menu:** Light and dark themes driven by the design tokens in `globals.css`, plus a `Ctrl/⌘ K` menu to jump to pages and providers.
+- **Rate Limiting & CI:** Built-in ASP.NET Core per-client fixed-window rate limiting (`429 Too Many Requests`) on `/api/v1/auth/*` and `/api/v1/ai/*`, plus GitHub Actions CI and Docker Compose support.
 
 ## Getting Started
 
 ### Option A — Run Everything with Docker Compose
 
-Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD`, `ConnectionStrings__DefaultConnection` (e.g. `Host=postgres;Port=5432;Database=appointment_booking;Username=postgres;Password=<your password>`), and `Jwt__Key` (at least 32 random characters, e.g. `openssl rand -hex 32`). Then start PostgreSQL (auto-initialized with `001`–`005` SQL schemas), the API, and the Next.js frontend:
+Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD`, `ConnectionStrings__DefaultConnection` (e.g. `Host=postgres;Port=5432;Database=appointment_booking;Username=postgres;Password=<your password>`), and `Jwt__Key` (at least 32 random characters, e.g. `openssl rand -hex 32`). Then start PostgreSQL (auto-initialized with `001`–`008` SQL schemas), the API, and the Next.js frontend:
 
 ```bash
 cp .env.example .env
@@ -95,9 +98,11 @@ PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Data
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/004_reviews_notifications.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/005_ai_conversations.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/006_oauth_accounts.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/007_oauth_role_pending.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/008_appointment_reminders.sql
 ```
 
-Upgrading an existing database? Re-run `001`–`005` in order — they are idempotent and add newer columns/constraints (such as `users.phone_number` and `ck_appointments_status`).
+Upgrading an existing database? Re-run `001`–`008` in order — they are idempotent and add newer columns/constraints (such as `users.phone_number` and `ck_appointments_status`).
 
 ### 2. Configure Backend Secrets & Run the API
 

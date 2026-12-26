@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 export default function Error({
   error,
   reset,
@@ -22,12 +24,12 @@ export default function Error({
       >
         Try again
       </button>
-      <a
+      <Link
         href="/"
         className="text-sm underline underline-offset-4 hover:opacity-80"
       >
         Return home
-      </a>
+      </Link>
     </div>
   );
 }

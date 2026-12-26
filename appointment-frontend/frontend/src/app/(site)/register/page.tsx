@@ -8,6 +8,7 @@ import { GoogleSignInPanel } from "@/components/GoogleSignInPanel";
 import { GoogleRoleModal } from "@/components/GoogleRoleModal";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
+import { postLoginPath } from "@/lib/navigation";
 
 export default function RegisterPage() {
   const { register, loginWithGoogle, completeGoogleRole, sessionEpoch } = useAuth();
@@ -32,7 +33,10 @@ export default function RegisterPage() {
       setEmail("");
       setPassword("");
       setShowPassword(false);
-      router.push("/login");
+      const params = new URLSearchParams({ registered: "1" });
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next) params.set("next", next);
+      router.push(`/login?${params.toString()}`);
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -44,11 +48,7 @@ export default function RegisterPage() {
     }
   };
 
-  const redirectForRole = (role: string) => {
-    if (role === "Admin") router.push("/admin");
-    else if (role === "Provider") router.push("/provider");
-    else router.push("/providers");
-  };
+  const redirectForRole = (role: string) => router.push(postLoginPath(role));
 
   const handleGoogleCredential = async (idToken: string) => {
     setError(null);
@@ -94,13 +94,13 @@ export default function RegisterPage() {
       subheadline="Create your account to check live availability, receive automated email reminders, and discover slots with Gemini AI."
     >
       <div className="mx-auto w-full max-w-sm">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#705a49]">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-accent">
           Get Started
         </p>
-        <h1 className="mt-1.5 text-2xl font-semibold text-[#322214]">
+        <h1 className="mt-1.5 text-2xl font-semibold text-heading">
           Create your account
         </h1>
-        <p className="mt-1 text-sm text-[#4e453e]">
+        <p className="mt-1 text-sm text-body">
           Register as a customer to book and manage appointments.
         </p>
 
@@ -122,7 +122,7 @@ export default function RegisterPage() {
           <div>
             <label
               htmlFor="register-name"
-              className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+              className="block text-xs font-semibold uppercase tracking-wider text-body"
             >
               Full Name
             </label>
@@ -136,14 +136,14 @@ export default function RegisterPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Alex Johnson"
-              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-[#1e1b1a]"
+              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-ink"
             />
           </div>
 
           <div>
             <label
               htmlFor="register-email"
-              className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+              className="block text-xs font-semibold uppercase tracking-wider text-body"
             >
               Email
             </label>
@@ -156,7 +156,7 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-[#1e1b1a]"
+              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-ink"
             />
           </div>
 
@@ -164,14 +164,14 @@ export default function RegisterPage() {
             <div className="flex items-center justify-between">
               <label
                 htmlFor="register-password"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+                className="block text-xs font-semibold uppercase tracking-wider text-body"
               >
                 Password (min 8 chars)
               </label>
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
-                className="text-xs font-semibold text-[#705a49] hover:text-[#322214]"
+                className="text-xs font-semibold text-accent hover:text-heading"
               >
                 {showPassword ? "Hide" : "Show"}
               </button>
@@ -186,12 +186,12 @@ export default function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-[#1e1b1a]"
+              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-ink"
             />
           </div>
 
           <div>
-            <span className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]">
+            <span className="block text-xs font-semibold uppercase tracking-wider text-body">
               I am registering as
             </span>
             <div
@@ -213,8 +213,8 @@ export default function RegisterPage() {
                   onClick={() => setRole(opt.value)}
                   className={`flex-1 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-all duration-200 active:scale-[0.97] ${
                     role === opt.value
-                      ? "border-[#322214] bg-[#322214] text-white"
-                      : "border-[#d2c4bb] bg-[#fff8f5] text-[#4e453e] hover:bg-[#f9f2ef]"
+                      ? "border-primary bg-primary text-white"
+                      : "border-line-strong bg-canvas text-body hover:bg-subtle"
                   }`}
                 >
                   {opt.label}
@@ -237,11 +237,11 @@ export default function RegisterPage() {
           disabled={submitting}
         />
 
-        <p className="mt-6 text-center text-sm text-[#4e453e]">
+        <p className="mt-6 text-center text-sm text-body">
           Already have an account?{" "}
           <Link
             href="/login"
-            className="font-semibold text-[#322214] underline decoration-[#dec1ac] underline-offset-4 hover:decoration-[#322214]"
+            className="font-semibold text-heading underline decoration-mint underline-offset-4 hover:decoration-heading"
           >
             Sign in
           </Link>

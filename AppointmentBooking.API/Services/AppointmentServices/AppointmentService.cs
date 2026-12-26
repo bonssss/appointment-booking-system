@@ -12,20 +12,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
 {
     public class AppointmentService : IAppointmentService
     {
-        private readonly DapperContext _context;
-        private readonly INotificationService _notificationService;
-
-        public AppointmentService(DapperContext context, INotificationService notificationService)
-        {
-            _context = context;
-            _notificationService = notificationService;
-        }
-
-        public async Task<(AvailableSlotsResponse? Slots, string? Error, int StatusCode)> GetAvailableSlotsAsync(int providerId, int serviceId, DateOnly date)
-        {
-            using var connection = _context.CreateConnection();
-
-            const string serviceSql = """
+        private const string ActiveServiceSql = """
                 SELECT s.id, s.provider_profile_id AS ProviderProfileId, s.duration_minutes AS DurationMinutes,
                        p.time_zone_id AS TimeZoneId
                 FROM services s
@@ -39,74 +26,139 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 LIMIT 1;
                 """;
 
-            var svc = await connection.QueryFirstOrDefaultAsync<ServiceContextRow>(serviceSql, new { ServiceId = serviceId, ProviderId = providerId });
+        private readonly DapperContext _context;
+        private readonly INotificationService _notificationService;
+
+        public AppointmentService(DapperContext context, INotificationService notificationService)
+        {
+            _context = context;
+            _notificationService = notificationService;
+        }
+
+        public async Task<(AvailableSlotsResponse? Slots, string? Error, int StatusCode)> GetAvailableSlotsAsync(int providerId, int serviceId, DateOnly date)
+        {
+            using var connection = _context.CreateConnection();
+
+            var svc = await connection.QueryFirstOrDefaultAsync<ServiceContextRow>(ActiveServiceSql, new { ServiceId = serviceId, ProviderId = providerId });
             if (svc is null)
             {
                 return (null, "Active service not found for this provider.", StatusCodes.Status404NotFound);
             }
 
             var tz = TimeZoneInfo.FindSystemTimeZoneById(svc.TimeZoneId);
-            var localDateStart = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-            var localDateEnd = date.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-            var dayStartUtc = localDateStart.ToUtcDayBoundary(tz);
-            var dayEndUtc = localDateEnd.ToUtcDayBoundary(tz);
+            var (windows, busyIntervals) = await LoadScheduleAsync(connection, providerId, tz, date, 1);
 
+            return (new AvailableSlotsResponse
+            {
+                ProviderProfileId = providerId,
+                ServiceId = serviceId,
+                DurationMinutes = svc.DurationMinutes,
+                TimeZoneId = svc.TimeZoneId,
+                Date = date,
+                Slots = ComputeSlots(date, windows, busyIntervals, tz, svc.DurationMinutes, DateTime.UtcNow)
+            }, null, StatusCodes.Status200OK);
+        }
+
+        public async Task<(AvailabilitySummaryResponse? Summary, string? Error, int StatusCode)> GetAvailabilitySummaryAsync(int providerId, int serviceId, DateOnly? from, int days)
+        {
+            days = Math.Clamp(days, 1, 31);
+            using var connection = _context.CreateConnection();
+
+            var svc = await connection.QueryFirstOrDefaultAsync<ServiceContextRow>(ActiveServiceSql, new { ServiceId = serviceId, ProviderId = providerId });
+            if (svc is null)
+            {
+                return (null, "Active service not found for this provider.", StatusCodes.Status404NotFound);
+            }
+
+            var tz = TimeZoneInfo.FindSystemTimeZoneById(svc.TimeZoneId);
+            var nowUtc = DateTime.UtcNow;
+
+            // "Today" is the provider's calendar day, not the server's or the browser's.
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, tz));
+            var firstDay = from.HasValue && from.Value > today ? from.Value : today;
+            if (firstDay > today.AddYears(1))
+            {
+                return (null, "Availability can only be viewed up to one year ahead.", StatusCodes.Status400BadRequest);
+            }
+
+            // Load the whole range once, then compute each day in memory.
+            var (windows, busyIntervals) = await LoadScheduleAsync(connection, providerId, tz, firstDay, days);
+
+            var summary = new List<DayAvailabilityDto>(days);
+            AvailableSlotDto? nextAvailable = null;
+            for (var i = 0; i < days; i++)
+            {
+                var day = firstDay.AddDays(i);
+                var slots = ComputeSlots(day, windows, busyIntervals, tz, svc.DurationMinutes, nowUtc);
+                nextAvailable ??= slots.FirstOrDefault();
+                summary.Add(new DayAvailabilityDto { Date = day, OpenSlots = slots.Count });
+            }
+
+            return (new AvailabilitySummaryResponse
+            {
+                ProviderProfileId = providerId,
+                ServiceId = serviceId,
+                TimeZoneId = svc.TimeZoneId,
+                Days = summary,
+                NextAvailable = nextAvailable
+            }, null, StatusCodes.Status200OK);
+        }
+
+        private static async Task<(List<AvailabilityWindowRow> Windows, List<UtcIntervalRow> Busy)> LoadScheduleAsync(
+            IDbConnection connection, int providerId, TimeZoneInfo tz, DateOnly firstDay, int days)
+        {
             const string availSql = """
-                SELECT start_local_time AS StartLocalTime, end_local_time AS EndLocalTime
+                SELECT day_of_week AS DayOfWeek, start_local_time AS StartLocalTime, end_local_time AS EndLocalTime,
+                       effective_from::timestamp AS EffectiveFrom, effective_to::timestamp AS EffectiveTo
                 FROM weekly_availability
                 WHERE provider_profile_id = @ProviderId
-                  AND day_of_week = @DayOfWeek
-                  AND (effective_from IS NULL OR effective_from <= @TargetDate)
-                  AND (effective_to IS NULL OR effective_to >= @TargetDate)
                 ORDER BY start_local_time ASC;
                 """;
 
-            var windows = (await connection.QueryAsync<AvailabilityWindowRow>(availSql, new
-            {
-                ProviderId = providerId,
-                DayOfWeek = (int)date.DayOfWeek,
-                TargetDate = localDateStart
-            })).ToList();
-
-            if (windows.Count == 0)
-            {
-                return (new AvailableSlotsResponse
-                {
-                    ProviderProfileId = providerId,
-                    ServiceId = serviceId,
-                    DurationMinutes = svc.DurationMinutes,
-                    TimeZoneId = svc.TimeZoneId,
-                    Date = date,
-                    Slots = []
-                }, null, StatusCodes.Status200OK);
-            }
-
-            const string blockedSql = """
+            const string busySql = """
                 SELECT start_at_utc AS StartAtUtc, end_at_utc AS EndAtUtc
                 FROM blocked_times
                 WHERE provider_profile_id = @ProviderId
-                  AND start_at_utc < @DayEndUtc
-                  AND end_at_utc > @DayStartUtc;
-                """;
-
-            const string bookedSql = """
-                SELECT start_at_utc AS StartAtUtc, end_at_utc AS EndAtUtc
+                  AND start_at_utc < @RangeEndUtc
+                  AND end_at_utc > @RangeStartUtc
+                UNION ALL
+                SELECT start_at_utc, end_at_utc
                 FROM appointments
                 WHERE provider_profile_id = @ProviderId
                   AND status IN ('Pending', 'Confirmed')
-                  AND start_at_utc < @DayEndUtc
-                  AND end_at_utc > @DayStartUtc;
+                  AND start_at_utc < @RangeEndUtc
+                  AND end_at_utc > @RangeStartUtc;
                 """;
 
-            var busyIntervals = (await connection.QueryAsync<UtcIntervalRow>(blockedSql, new { ProviderId = providerId, DayStartUtc = dayStartUtc, DayEndUtc = dayEndUtc }))
-                .Concat(await connection.QueryAsync<UtcIntervalRow>(bookedSql, new { ProviderId = providerId, DayStartUtc = dayStartUtc, DayEndUtc = dayEndUtc }))
-                .ToList();
+            var windows = (await connection.QueryAsync<AvailabilityWindowRow>(availSql, new { ProviderId = providerId })).ToList();
+            var busy = (await connection.QueryAsync<UtcIntervalRow>(busySql, new
+            {
+                ProviderId = providerId,
+                RangeStartUtc = firstDay.ToDateTime(TimeOnly.MinValue).ToUtcDayBoundary(tz),
+                RangeEndUtc = firstDay.AddDays(days).ToDateTime(TimeOnly.MinValue).ToUtcDayBoundary(tz)
+            })).ToList();
 
-            var nowUtc = DateTime.UtcNow;
-            var duration = TimeSpan.FromMinutes(svc.DurationMinutes);
+            return (windows, busy);
+        }
+
+        private static List<AvailableSlotDto> ComputeSlots(
+            DateOnly date,
+            List<AvailabilityWindowRow> windows,
+            List<UtcIntervalRow> busyIntervals,
+            TimeZoneInfo tz,
+            int durationMinutes,
+            DateTime nowUtc)
+        {
+            var localDateStart = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+            var duration = TimeSpan.FromMinutes(durationMinutes);
             var slots = new List<AvailableSlotDto>();
 
-            foreach (var window in windows)
+            var dayWindows = windows.Where(w =>
+                w.DayOfWeek == (int)date.DayOfWeek
+                && (w.EffectiveFrom is null || w.EffectiveFrom <= localDateStart)
+                && (w.EffectiveTo is null || w.EffectiveTo >= localDateStart));
+
+            foreach (var window in dayWindows)
             {
                 var cursorLocal = localDateStart.Add(window.StartLocalTime);
                 var windowEndLocal = localDateStart.Add(window.EndLocalTime);
@@ -119,13 +171,9 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                     // than throwing. Ambiguous slots resolve to standard time.
                     var slotStartUtc = cursorLocal.ToUtcSafe(tz);
                     var slotEndUtc = slotEndLocal.ToUtcSafe(tz);
-                    if (!slotStartUtc.HasValue || !slotEndUtc.HasValue)
-                    {
-                        cursorLocal = slotEndLocal;
-                        continue;
-                    }
-
-                    if (slotStartUtc.Value > nowUtc && !OverlapsAny(slotStartUtc.Value, slotEndUtc.Value, busyIntervals))
+                    if (slotStartUtc.HasValue && slotEndUtc.HasValue
+                        && slotStartUtc.Value > nowUtc
+                        && !OverlapsAny(slotStartUtc.Value, slotEndUtc.Value, busyIntervals))
                     {
                         slots.Add(new AvailableSlotDto
                         {
@@ -140,15 +188,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 }
             }
 
-            return (new AvailableSlotsResponse
-            {
-                ProviderProfileId = providerId,
-                ServiceId = serviceId,
-                DurationMinutes = svc.DurationMinutes,
-                TimeZoneId = svc.TimeZoneId,
-                Date = date,
-                Slots = slots
-            }, null, StatusCodes.Status200OK);
+            return slots;
         }
 
         public async Task<(AppointmentDto? Appointment, string? Error, int StatusCode)> CreateAppointmentAsync(int customerUserId, CreateAppointmentRequest request)
@@ -242,7 +282,14 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                     svc.ProviderUserId,
                     "AppointmentCreated",
                     "New appointment request",
-                    $"New booking {publicRef} for {svc.Name} at {startAtUtc:u}.",
+                    $"New booking {publicRef} for {svc.Name} on {startAtUtc.ToLocalDisplay(svc.TimeZoneId)}.",
+                    appointmentId);
+
+                await _notificationService.CreateNotificationAsync(
+                    customerUserId,
+                    "AppointmentCreated",
+                    "Booking request received",
+                    $"Your booking {publicRef} for {svc.Name} is pending confirmation.",
                     appointmentId);
 
                 var dto = await FetchAppointmentDtoAsync(connection, appointmentId, includeHistory: true);
@@ -400,13 +447,15 @@ namespace AppointmentBooking.API.Services.AppointmentServices
 
                 transaction.Commit();
 
-                var recipientUserId = existing.CustomerUserId == userId ? existing.ProviderUserId : existing.CustomerUserId;
-                await _notificationService.CreateNotificationAsync(
-                    recipientUserId,
-                    "AppointmentRescheduled",
-                    "Appointment rescheduled",
-                    $"Appointment {existing.PublicReference} was rescheduled to {newStartUtc:u} ({publicRef}).",
-                    newAppointmentId);
+                foreach (var recipientUserId in new[] { existing.CustomerUserId, existing.ProviderUserId }.Where(p => p != userId))
+                {
+                    await _notificationService.CreateNotificationAsync(
+                        recipientUserId,
+                        "AppointmentRescheduled",
+                        "Appointment rescheduled",
+                        $"Appointment {existing.PublicReference} moved to {newStartUtc.ToLocalDisplay(existing.TimeZoneId)} (new reference {publicRef}).",
+                        newAppointmentId);
+                }
 
                 var dto = await FetchAppointmentDtoAsync(connection, newAppointmentId, includeHistory: true);
                 return (dto, null, StatusCodes.Status201Created);
@@ -454,6 +503,13 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 return (null, $"Cannot transition appointment from '{owner.Status}' to '{newStatus}'.", StatusCodes.Status409Conflict);
             }
 
+            // An outcome can only be recorded once the appointment has begun; otherwise a
+            // future visit could be marked completed and reviewed before it happened.
+            if ((newStatus is AppointmentStatus.Completed or AppointmentStatus.NoShow) && owner.StartAtUtc > DateTime.UtcNow)
+            {
+                return (null, "This appointment has not started yet.", StatusCodes.Status409Conflict);
+            }
+
             await connection.ExecuteAsync(
                 "UPDATE appointments SET status = @Status, updated_at_utc = @Now WHERE id = @Id;",
                 new { Status = newStatus, Now = DateTime.UtcNow, Id = id },
@@ -462,13 +518,17 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             await InsertHistoryAsync(connection, transaction, id, owner.Status, newStatus, userId, reason?.Trim());
             transaction.Commit();
 
-            var recipientUserId = owner.CustomerUserId == userId ? owner.ProviderUserId : owner.CustomerUserId;
-            await _notificationService.CreateNotificationAsync(
-                recipientUserId,
-                $"Appointment{newStatus}",
-                $"Appointment {newStatus}",
-                $"Appointment {owner.PublicReference} status changed to {newStatus}.",
-                id);
+            // Notify every participant except the actor, so an admin's change reaches both sides.
+            var label = AppointmentStatus.Describe(newStatus);
+            foreach (var recipientUserId in new[] { owner.CustomerUserId, owner.ProviderUserId }.Where(p => p != userId))
+            {
+                await _notificationService.CreateNotificationAsync(
+                    recipientUserId,
+                    $"Appointment{newStatus}",
+                    $"Appointment {label}",
+                    $"Appointment {owner.PublicReference} is now {label}.",
+                    id);
+            }
 
             var dto = await FetchAppointmentDtoAsync(connection, id, includeHistory: true);
             return (dto, null, StatusCodes.Status200OK);
@@ -594,7 +654,9 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                        a.service_name_snapshot AS ServiceNameSnapshot,
                        a.duration_minutes_snapshot AS DurationMinutesSnapshot,
                        a.price_snapshot AS PriceSnapshot, a.start_at_utc AS StartAtUtc, a.end_at_utc AS EndAtUtc,
-                       a.status, a.customer_note AS CustomerNote, a.created_at_utc AS CreatedAtUtc, a.updated_at_utc AS UpdatedAtUtc
+                       a.status, a.customer_note AS CustomerNote, a.created_at_utc AS CreatedAtUtc, a.updated_at_utc AS UpdatedAtUtc,
+                       p.time_zone_id AS ProviderTimeZoneId,
+                       EXISTS (SELECT 1 FROM reviews r WHERE r.appointment_id = a.id) AS HasReview
                 {fromClause}
                 ORDER BY a.start_at_utc DESC
                 LIMIT @PageSize OFFSET @Offset;
@@ -623,14 +685,16 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                 SELECT a.id, a.public_reference AS PublicReference, a.customer_user_id AS CustomerUserId,
                        a.provider_profile_id AS ProviderProfileId, p.user_id AS ProviderUserId,
                        p.time_zone_id AS TimeZoneId, a.duration_minutes_snapshot AS DurationMinutesSnapshot,
-                       a.status
+                       a.start_at_utc AS StartAtUtc, a.status
                 FROM appointments a
                 INNER JOIN provider_profiles p ON p.id = a.provider_profile_id
                 WHERE a.id = @Id
-                LIMIT 1;
                 """;
 
-            return await connection.QueryFirstOrDefaultAsync<AppointmentOwnershipRow>(sql, new { Id = id }, transaction);
+            // Inside a transaction, lock the row so concurrent status changes (e.g. a
+            // customer cancelling while the provider confirms) cannot overwrite each other.
+            var query = transaction is null ? sql : $"{sql}\nFOR UPDATE OF a";
+            return await connection.QueryFirstOrDefaultAsync<AppointmentOwnershipRow>(query, new { Id = id }, transaction);
         }
 
         private static async Task<AppointmentDto?> FetchAppointmentDtoAsync(IDbConnection connection, int id, bool includeHistory)
@@ -642,7 +706,9 @@ namespace AppointmentBooking.API.Services.AppointmentServices
                        a.service_name_snapshot AS ServiceNameSnapshot,
                        a.duration_minutes_snapshot AS DurationMinutesSnapshot,
                        a.price_snapshot AS PriceSnapshot, a.start_at_utc AS StartAtUtc, a.end_at_utc AS EndAtUtc,
-                       a.status, a.customer_note AS CustomerNote, a.created_at_utc AS CreatedAtUtc, a.updated_at_utc AS UpdatedAtUtc
+                       a.status, a.customer_note AS CustomerNote, a.created_at_utc AS CreatedAtUtc, a.updated_at_utc AS UpdatedAtUtc,
+                       p.time_zone_id AS ProviderTimeZoneId,
+                       EXISTS (SELECT 1 FROM reviews r WHERE r.appointment_id = a.id) AS HasReview
                 FROM appointments a
                 INNER JOIN users cu ON cu.id = a.customer_user_id
                 INNER JOIN provider_profiles p ON p.id = a.provider_profile_id
@@ -705,6 +771,9 @@ namespace AppointmentBooking.API.Services.AppointmentServices
 
         private sealed class AvailabilityWindowRow
         {
+            public int DayOfWeek { get; set; }
+            public DateTime? EffectiveFrom { get; set; }
+            public DateTime? EffectiveTo { get; set; }
             public TimeSpan StartLocalTime { get; set; }
             public TimeSpan EndLocalTime { get; set; }
         }
@@ -724,6 +793,7 @@ namespace AppointmentBooking.API.Services.AppointmentServices
             public int ProviderUserId { get; set; }
             public string TimeZoneId { get; set; } = "UTC";
             public int DurationMinutesSnapshot { get; set; }
+            public DateTime StartAtUtc { get; set; }
             public string Status { get; set; } = string.Empty;
         }
     }

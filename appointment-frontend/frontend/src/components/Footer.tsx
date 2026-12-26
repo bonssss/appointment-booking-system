@@ -2,70 +2,56 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { homeForRole } from "@/lib/navigation";
 
 export function Footer() {
   const { user } = useAuth();
   const pathname = usePathname();
-  // Gate auth-dependent links so server and first client render match
-  // (the session rehydrates from localStorage after mount).
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Match the post-login destination used by the login page.
-  const dashboardHref =
-    user?.role === "Admin"
-      ? "/admin"
-      : user?.role === "Provider"
-        ? "/provider"
-        : "/providers";
+  const dashboardHref = homeForRole(user?.role);
 
   return (
-    <footer className="border-t border-white/70 bg-[#f9f2ef] py-10">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-sm text-[#4e453e] sm:flex-row sm:px-6">
+    <footer className="border-t border-line bg-subtle py-10">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-sm text-body sm:flex-row sm:px-6">
         <Link
           href="/"
           aria-label="Appointly home"
-          className="flex items-center gap-2 font-semibold text-[#322214]"
+          className="flex items-center gap-2 font-semibold text-heading"
         >
           <span
             aria-hidden="true"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#eadfd5] text-xs font-bold text-[#322214]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-tint text-xs font-bold text-heading"
           >
             A
           </span>
           <span>Appointly</span>
         </Link>
 
-        <p className="text-xs text-[#5f5e5b]">
+        <p className="text-xs text-faint">
           © 2026 Appointly. All rights reserved.
         </p>
 
         <nav aria-label="Footer" className="flex flex-wrap items-center gap-5 text-xs">
-          <Link href="/providers" className="hover:text-[#322214]">
+          <Link href="/providers" className="hover:text-heading">
             Providers
           </Link>
-          <Link href="/ai-assistant" className="hover:text-[#322214]">
+          <Link href="/ai-assistant" className="hover:text-heading">
             AI Assistant
           </Link>
-          {mounted && user ? (
+          {user ? (
             <Link
               href={dashboardHref}
               aria-current={pathname === dashboardHref ? "page" : undefined}
-              className="font-semibold text-[#322214] hover:underline"
+              className="font-semibold text-heading hover:underline"
             >
-              Dashboard
+              {user.role === "Customer" ? "My Appointments" : "Dashboard"}
             </Link>
           ) : (
             <>
-              <Link href="/login" className="hover:text-[#322214]">
+              <Link href="/login" className="hover:text-heading">
                 Sign In
               </Link>
-              <Link href="/register" className="hover:text-[#322214]">
+              <Link href="/register" className="hover:text-heading">
                 Create Account
               </Link>
             </>

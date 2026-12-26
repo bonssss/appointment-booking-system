@@ -35,6 +35,19 @@ namespace AppointmentBooking.API.Controllers
             return Ok(result);
         }
 
+        [HttpPost("read-all")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<IActionResult> MarkAllAsRead()
+        {
+            if (!User.TryGetUserId(out var userId))
+            {
+                return Unauthorized();
+            }
+
+            await _notificationService.MarkAllAsReadAsync(userId);
+            return NoContent();
+        }
+
         [HttpPatch("{id:int}/read")]
         [ProducesResponseType(typeof(NotificationDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]

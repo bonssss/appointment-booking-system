@@ -1,4 +1,4 @@
-import type { AuthResponse } from "@/types/api";
+import type { AuthResponse, PagedResponse } from "@/types/api";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:5036";
@@ -155,4 +155,19 @@ export async function apiFetch<T>(
   }
 
   return (await response.json()) as T;
+}
+
+/** The API caps pageSize at 100, so walk every page to get the complete set. */
+export async function fetchAllPages<T>(
+  path: string,
+  options: RequestInit & { auth?: boolean } = {}
+): Promise<T[]> {
+  const url = (page: number) =>
+    `${path}${path.includes("?") ? "&" : "?"}page=${page}&pageSize=100`;
+  const first = await apiFetch<PagedResponse<T>>(url(1), options);
+  const items = [...first.items];
+  for (let page = 2; page <= first.totalPages; page += 1) {
+    items.push(...(await apiFetch<PagedResponse<T>>(url(page), options)).items);
+  }
+  return items;
 }

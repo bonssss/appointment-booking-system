@@ -1,7 +1,7 @@
 export default function Loading() {
   return (
     <div
-      className="animate-fade-in space-y-6 rounded-[28px] border border-[#eee7e4] bg-[#fcf8f5] p-6"
+      className="animate-fade-in space-y-6 rounded-[28px] border border-line bg-canvas p-6"
       aria-busy="true"
       aria-live="polite"
     >

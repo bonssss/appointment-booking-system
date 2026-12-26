@@ -17,6 +17,7 @@ import {
   refreshAccessToken,
   saveAuthSession,
 } from "@/lib/api";
+import { useHydrated } from "@/lib/hooks";
 import type { AuthResponse, RegisterResponse, UserDto } from "@/types/api";
 
 interface AuthContextValue {
@@ -69,6 +70,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const cached = getStoredUser<UserDto>();
     if (cached) {
+      // localStorage is unavailable during SSR, so the cached session can only be
+      // restored after hydration.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setUser(cached);
     }
     void refreshUser();
@@ -147,10 +151,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useAuth() {
+export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
+  const hydrated = useHydrated();
   if (!ctx) {
     throw new Error("useAuth must be used inside AuthProvider");
   }
-  return ctx;
+  // Suspense boundaries hydrate after the provider may already have restored the
+  // session. Report "loading" until this component has hydrated, so its first
+  // render always matches the signed-out HTML from the server.
+  return hydrated ? ctx : { ...ctx, user: null, isLoading: true };
 }

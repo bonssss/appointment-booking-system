@@ -16,10 +16,10 @@ export function GoogleSignInPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-3 text-xs text-[#705a49]">
-        <span className="h-px flex-1 bg-[#d2c4bb]" />
+      <div className="flex items-center gap-3 text-xs text-accent">
+        <span className="h-px flex-1 bg-line-strong" />
         <span>or continue with Google</span>
-        <span className="h-px flex-1 bg-[#d2c4bb]" />
+        <span className="h-px flex-1 bg-line-strong" />
       </div>
       <GoogleSignInButton onCredential={onCredential} disabled={disabled} />
     </div>

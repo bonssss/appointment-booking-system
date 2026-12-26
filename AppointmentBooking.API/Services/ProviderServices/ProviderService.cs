@@ -14,7 +14,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
             _context = context;
         }
 
-        public async Task<PagedResponse<ProviderProfileDto>> GetProvidersAsync(string? search, int page, int pageSize)
+        public async Task<PagedResponse<ProviderProfileDto>> GetProvidersAsync(string? search, int? categoryId, string? sort, int page, int pageSize)
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
@@ -24,29 +24,43 @@ namespace AppointmentBooking.API.Services.ProviderServices
 
             using var connection = _context.CreateConnection();
 
+            // Fixed set of ORDER BY clauses: the raw query value never reaches the SQL text.
+            var orderBy = string.Equals(sort, "rating", StringComparison.OrdinalIgnoreCase)
+                ? "AverageRating DESC, ReviewCount DESC, p.display_name ASC, p.id ASC"
+                : "p.display_name ASC, p.id ASC";
+
             const string whereClause = """
                 FROM provider_profiles p
                 INNER JOIN users u ON u.id = p.user_id
                 WHERE p.is_approved = TRUE
                   AND u.is_active = TRUE
-                  AND (@Search IS NULL OR p.display_name ILIKE @Search OR p.description ILIKE @Search OR p.address ILIKE @Search)
+                  AND (@Search IS NULL OR p.display_name ILIKE @Search OR p.description ILIKE @Search OR p.address ILIKE @Search
+                       OR EXISTS (SELECT 1 FROM services s
+                                  WHERE s.provider_profile_id = p.id AND s.is_active = TRUE AND s.name ILIKE @Search))
+                  AND (@CategoryId::int IS NULL OR EXISTS (SELECT 1 FROM services s
+                                  WHERE s.provider_profile_id = p.id AND s.is_active = TRUE AND s.service_category_id = @CategoryId::int))
                 """;
 
             var countSql = $"SELECT COUNT(*) {whereClause};";
-            var totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = searchPattern });
+            var totalCount = await connection.ExecuteScalarAsync<int>(countSql, new { Search = searchPattern, CategoryId = categoryId });
 
             var dataSql = $"""
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
                        p.phone_number AS PhoneNumber, p.address, p.time_zone_id AS TimeZoneId,
-                       p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc
+                       p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
+                       (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
+                        WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,
+                       (SELECT COUNT(*)::int FROM reviews r
+                        WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS ReviewCount
                 {whereClause}
-                ORDER BY p.display_name ASC
+                ORDER BY {orderBy}
                 LIMIT @PageSize OFFSET @Offset;
                 """;
 
             var items = (await connection.QueryAsync<ProviderProfileDto>(dataSql, new
             {
                 Search = searchPattern,
+                CategoryId = categoryId,
                 PageSize = pageSize,
                 Offset = offset
             })).ToList();
@@ -67,7 +81,11 @@ namespace AppointmentBooking.API.Services.ProviderServices
             const string sql = """
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
                        p.phone_number AS PhoneNumber, p.address, p.time_zone_id AS TimeZoneId,
-                       p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc
+                       p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
+                       (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
+                        WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,
+                       (SELECT COUNT(*)::int FROM reviews r
+                        WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS ReviewCount
                 FROM provider_profiles p
                 INNER JOIN users u ON u.id = p.user_id
                 WHERE p.id = @Id AND p.is_approved = TRUE AND u.is_active = TRUE
@@ -165,7 +183,11 @@ namespace AppointmentBooking.API.Services.ProviderServices
             const string sql = """
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
                        p.phone_number AS PhoneNumber, p.address, p.time_zone_id AS TimeZoneId,
-                       p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc
+                       p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
+                       (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
+                        WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,
+                       (SELECT COUNT(*)::int FROM reviews r
+                        WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS ReviewCount
                 FROM provider_profiles p
                 WHERE p.user_id = @UserId
                 LIMIT 1;

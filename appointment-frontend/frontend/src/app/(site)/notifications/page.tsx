@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { notifyNotificationsChanged } from "@/components/NotificationBell";
 import { apiFetch, ApiError } from "@/lib/api";
+import { loginHref } from "@/lib/navigation";
 import type { NotificationDto, PagedResponse } from "@/types/api";
 
 /** Routes related notifications to the screen where the entity can be viewed. */
-function notificationHref(notification: NotificationDto): string | null {
+function notificationHref(notification: NotificationDto, role?: string): string | null {
   if (notification.relatedEntityId == null) return null;
   const type = notification.type.toLowerCase();
   if (
@@ -16,7 +18,8 @@ function notificationHref(notification: NotificationDto): string | null {
     type.includes("booking") ||
     type.includes("review")
   ) {
-    return "/appointments";
+    // Providers handle bookings in their workspace, customers on their own list.
+    return role === "Provider" ? "/provider" : "/appointments";
   }
   if (type.includes("provider")) {
     return `/providers/${notification.relatedEntityId}`;
@@ -28,39 +31,42 @@ export default function NotificationsPage() {
   const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const [items, setItems] = useState<NotificationDto[]>([]);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [markingAll, setMarkingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      const res = await apiFetch<PagedResponse<NotificationDto>>(
-        `/api/v1/notifications?unreadOnly=${unreadOnly}&page=1&pageSize=30`,
-        { auth: true }
-      );
-      setItems(res.items);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Failed to load notifications."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [user, unreadOnly]);
+  const userId = user?.id;
+  const key = `${userId}-${unreadOnly}`;
 
   useEffect(() => {
-    if (!authLoading && user) {
-      void load();
-    } else if (!authLoading && !user) {
-      setLoading(false);
-    }
-  }, [authLoading, user, load]);
+    if (!userId) return;
+    let active = true;
+    apiFetch<PagedResponse<NotificationDto>>(
+      `/api/v1/notifications?unreadOnly=${unreadOnly}&page=1&pageSize=50`,
+      { auth: true }
+    )
+      .then((res) => active && setItems(res.items))
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof ApiError ? err.message : "Failed to load notifications."
+        );
+      })
+      .finally(() => active && setLoadedKey(key));
+    return () => {
+      active = false;
+    };
+  }, [userId, unreadOnly, key]);
+
+  const loading = authLoading || loadedKey !== key;
+
+  const switchFilter = (next: boolean) => {
+    setUnreadOnly(next);
+    setError(null);
+    setSuccess(null);
+  };
 
   const markAsRead = async (id: number) => {
     try {
@@ -69,6 +75,7 @@ export default function NotificationsPage() {
         { method: "PATCH", auth: true }
       );
       setItems((prev) => prev.map((n) => (n.id === id ? updated : n)));
+      notifyNotificationsChanged();
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Failed to update notification."
@@ -77,36 +84,22 @@ export default function NotificationsPage() {
   };
 
   const markAllAsRead = async () => {
-    const unread = items.filter((item) => !item.isRead);
-    if (unread.length === 0 || markingAll) return;
+    if (markingAll) return;
     setMarkingAll(true);
     setError(null);
     setSuccess(null);
     try {
-      // Only a per-notification PATCH endpoint exists, so issue one per unread.
-      const results = await Promise.allSettled(
-        unread.map((item) =>
-          apiFetch<NotificationDto>(
-            `/api/v1/notifications/${item.id}/read`,
-            { method: "PATCH", auth: true }
-          )
-        )
-      );
-      const updatedById = new Map<number, NotificationDto>();
-      let failed = 0;
-      results.forEach((result, index) => {
-        if (result.status === "fulfilled") {
-          updatedById.set(unread[index].id, result.value);
-        } else {
-          failed += 1;
-        }
+      await apiFetch<void>("/api/v1/notifications/read-all", {
+        method: "POST",
+        auth: true,
       });
-      setItems((prev) => prev.map((n) => updatedById.get(n.id) ?? n));
-      if (failed > 0) {
-        setError(`Marked ${unread.length - failed} as read; ${failed} failed.`);
-      } else {
-        setSuccess("All notifications marked as read.");
-      }
+      setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setSuccess("All notifications marked as read.");
+      notifyNotificationsChanged();
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Failed to update notifications."
+      );
     } finally {
       setMarkingAll(false);
     }
@@ -116,13 +109,13 @@ export default function NotificationsPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-lg rounded-3xl border border-[#eee7e4] bg-white p-10 text-center">
-        <h1 className="text-xl font-semibold text-[#322214]">
+      <div className="mx-auto max-w-lg rounded-3xl border border-line bg-surface p-10 text-center">
+        <h1 className="text-xl font-semibold text-heading">
           Sign in to view notifications
         </h1>
         <Link
-          href="/login"
-          className="mt-5 inline-block rounded-full bg-[#322214] px-6 py-2.5 text-sm font-semibold text-white"
+          href={loginHref("/notifications")}
+          className="mt-5 inline-block rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white"
         >
           Sign In
         </Link>
@@ -132,36 +125,36 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="landing-card-shadow flex flex-col justify-between gap-4 rounded-3xl border border-[#eee7e4] bg-white p-7 sm:flex-row sm:items-center">
+      <div className="landing-card-shadow flex flex-col justify-between gap-4 rounded-3xl border border-line bg-surface p-7 sm:flex-row sm:items-center">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#705a49]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-accent">
             Activity Feed
           </p>
-          <h1 className="mt-1 text-2xl font-semibold text-[#322214]">
+          <h1 className="mt-1 text-2xl font-semibold text-heading">
             Notifications
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setUnreadOnly(false)}
+            onClick={() => switchFilter(false)}
             aria-pressed={!unreadOnly}
             className={`rounded-full px-4 py-1.5 text-xs font-semibold transition hover:shadow-sm ${
               !unreadOnly
-                ? "bg-[#322214] text-white"
-                : "bg-[#f3ecea] text-[#4e453e]"
+                ? "bg-primary text-white"
+                : "bg-sunken text-body"
             }`}
           >
             All
           </button>
           <button
             type="button"
-            onClick={() => setUnreadOnly(true)}
+            onClick={() => switchFilter(true)}
             aria-pressed={unreadOnly}
             className={`rounded-full px-4 py-1.5 text-xs font-semibold transition hover:shadow-sm ${
               unreadOnly
-                ? "bg-[#322214] text-white"
-                : "bg-[#f3ecea] text-[#4e453e]"
+                ? "bg-primary text-white"
+                : "bg-sunken text-body"
             }`}
           >
             Unread Only
@@ -170,7 +163,7 @@ export default function NotificationsPage() {
             type="button"
             onClick={() => void markAllAsRead()}
             disabled={unreadCount === 0 || markingAll}
-            className="rounded-full border border-[#d2c4bb] bg-white px-4 py-1.5 text-xs font-semibold text-[#322214] transition hover:bg-[#eadfd5] hover:shadow-sm disabled:opacity-40"
+            className="rounded-full border border-line-strong bg-surface px-4 py-1.5 text-xs font-semibold text-heading transition hover:bg-tint hover:shadow-sm disabled:opacity-40"
           >
             {markingAll ? "Marking..." : "Mark all as read"}
           </button>
@@ -198,22 +191,22 @@ export default function NotificationsPage() {
       {loading ? (
         <div className="space-y-3">
           {[1, 2].map((n) => (
-            <div key={n} className="h-24 animate-pulse rounded-3xl bg-white" />
+            <div key={n} className="h-24 animate-pulse rounded-3xl bg-surface" />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-3xl border border-[#eee7e4] bg-white p-10 text-center">
-          <p className="text-base font-semibold text-[#322214]">
+        <div className="rounded-3xl border border-line bg-surface p-10 text-center">
+          <p className="text-base font-semibold text-heading">
             You&apos;re all caught up
           </p>
-          <p className="mt-1 text-sm text-[#4e453e]">
+          <p className="mt-1 text-sm text-body">
             Booking confirmations, reschedules, and status updates appear here.
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           {items.map((n, index) => {
-            const href = notificationHref(n);
+            const href = notificationHref(n, user?.role);
             const open = () => {
               if (!n.isRead) void markAsRead(n.id);
               if (href) router.push(href);
@@ -239,8 +232,8 @@ export default function NotificationsPage() {
                   href ? "cursor-pointer" : ""
                 } ${
                   n.isRead
-                    ? "border-[#eee7e4] bg-white"
-                    : "border-[#dec1ac] bg-[#eadfd5]/50"
+                    ? "border-line bg-surface"
+                    : "border-mint bg-tint/50"
                 }`}
               >
                 <div className="space-y-1">
@@ -248,19 +241,19 @@ export default function NotificationsPage() {
                     {!n.isRead && (
                       <span
                         aria-hidden="true"
-                        className="h-2 w-2 rounded-full bg-[#322214]"
+                        className="h-2 w-2 rounded-full bg-primary"
                       />
                     )}
-                    <h2 className="text-sm font-semibold text-[#1e1b1a]">
+                    <h2 className="text-sm font-semibold text-ink">
                       {n.title}
                     </h2>
-                    <span className="text-[11px] text-[#705a49]">
+                    <span className="text-[11px] text-accent">
                       {new Date(n.createdAtUtc).toLocaleString()}
                     </span>
                   </div>
-                  <p className="text-sm text-[#4e453e]">{n.message}</p>
+                  <p className="text-sm text-body">{n.message}</p>
                   {href && (
-                    <span className="text-[11px] font-semibold text-[#705a49]">
+                    <span className="text-[11px] font-semibold text-accent">
                       View details →
                     </span>
                   )}
@@ -273,7 +266,7 @@ export default function NotificationsPage() {
                       event.stopPropagation();
                       void markAsRead(n.id);
                     }}
-                    className="shrink-0 rounded-full bg-[#322214] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#4a3728] hover:shadow-lg"
+                    className="shrink-0 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-hover hover:shadow-lg"
                   >
                     Mark as read
                   </button>

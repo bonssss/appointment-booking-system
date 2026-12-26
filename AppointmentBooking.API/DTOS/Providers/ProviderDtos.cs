@@ -34,5 +34,7 @@ namespace AppointmentBooking.API.DTOS.Providers
         public bool IsApproved { get; set; }
         public DateTime CreatedAtUtc { get; set; }
         public DateTime UpdatedAtUtc { get; set; }
+        public double AverageRating { get; set; }
+        public int ReviewCount { get; set; }
     }
 }

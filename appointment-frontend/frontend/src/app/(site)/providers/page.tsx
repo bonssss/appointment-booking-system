@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { apiFetch, ApiError } from "@/lib/api";
+import { RatingStars } from "@/components/RatingStars";
+import { apiFetch, ApiError, fetchAllPages } from "@/lib/api";
+import { formatPrice } from "@/lib/format";
+import { useDebounced } from "@/lib/hooks";
 import type {
   PagedResponse,
   ProviderProfileDto,
@@ -10,143 +13,96 @@ import type {
   ServiceDto,
 } from "@/types/api";
 
-/** The API caps pageSize at 100, so walk every page to get the complete set. */
-async function fetchAllPages<T>(
-  buildUrl: (page: number, pageSize: number) => string
-): Promise<T[]> {
-  const pageSize = 100;
-  const first = await apiFetch<PagedResponse<T>>(buildUrl(1, pageSize));
-  const items = [...first.items];
-  for (let page = 2; page <= Math.max(1, first.totalPages); page += 1) {
-    const next = await apiFetch<PagedResponse<T>>(buildUrl(page, pageSize));
-    items.push(...next.items);
-  }
-  return items;
+const PAGE_SIZE = 12;
+const SORTS = [
+  { value: "name", label: "Name (A–Z)" },
+  { value: "rating", label: "Top rated" },
+];
+
+interface Directory {
+  key: string;
+  providers: ProviderProfileDto[];
+  totalPages: number;
+  totalCount: number;
+  error: string | null;
 }
 
 export default function ProvidersPage() {
-  const [providers, setProviders] = useState<ProviderProfileDto[]>([]);
   const [categories, setCategories] = useState<ServiceCategoryDto[]>([]);
   const [services, setServices] = useState<ServiceDto[]>([]);
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("name");
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [directory, setDirectory] = useState<Directory | null>(null);
+  const term = useDebounced(search.trim());
 
   useEffect(() => {
     apiFetch<ServiceCategoryDto[]>("/api/v1/service-categories")
       .then(setCategories)
       .catch(() => {});
+    // Service chips on the cards are supplementary; the grid renders without them.
+    fetchAllPages<ServiceDto>("/api/v1/services")
+      .then(setServices)
+      .catch(() => {});
   }, []);
+
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(PAGE_SIZE),
+    sort,
+  });
+  if (term) params.set("search", term);
+  if (selectedCategory) params.set("categoryId", String(selectedCategory));
+  const key = params.toString();
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
-
-    const pageSize = 12;
-
-    const load = async () => {
-      try {
-        if (selectedCategory) {
-          // A category filter must consider ALL services in that category and
-          // ALL providers, otherwise valid providers are dropped and the page
-          // count is wrong. Filter and paginate the resulting set client-side.
-          const categoryServices = await fetchAllPages<ServiceDto>(
-            (page, size) =>
-              `/api/v1/services?page=${page}&pageSize=${size}&categoryId=${selectedCategory}`
-          );
-          if (!active) return;
-
-          const matchingProviderIds = new Set(
-            categoryServices.map((service) => service.providerProfileId)
-          );
-          const allProviders = await fetchAllPages<ProviderProfileDto>(
-            (page, size) => `/api/v1/providers?page=${page}&pageSize=${size}`
-          );
-          if (!active) return;
-
-          const query = search.trim().toLowerCase();
-          let matched = allProviders.filter((provider) =>
-            matchingProviderIds.has(provider.id)
-          );
-          if (query) {
-            matched = matched.filter(
-              (provider) =>
-                provider.displayName.toLowerCase().includes(query) ||
-                categoryServices.some(
-                  (service) =>
-                    service.providerProfileId === provider.id &&
-                    service.name.toLowerCase().includes(query)
-                )
-            );
-          }
-
-          const total = Math.max(1, Math.ceil(matched.length / pageSize));
-          const currentPage = Math.min(Math.max(page, 1), total);
-          if (currentPage !== page) setPage(currentPage);
-
-          setProviders(
-            matched.slice((currentPage - 1) * pageSize, currentPage * pageSize)
-          );
-          setServices(categoryServices);
-          setTotalPages(total);
-        } else {
-          const query = new URLSearchParams({
-            page: String(page),
-            pageSize: String(pageSize),
-          });
-          if (search.trim()) query.set("search", search.trim());
-
-          const [provRes, svcRes] = await Promise.all([
-            apiFetch<PagedResponse<ProviderProfileDto>>(
-              `/api/v1/providers?${query.toString()}`
-            ),
-            apiFetch<PagedResponse<ServiceDto>>(
-              `/api/v1/services?page=1&pageSize=50${
-                search.trim()
-                  ? `&search=${encodeURIComponent(search.trim())}`
-                  : ""
-              }`
-            ),
-          ]);
-
-          if (!active) return;
-          setProviders(provRes.items);
-          setServices(svcRes.items);
-          setTotalPages(Math.max(1, provRes.totalPages));
-        }
-      } catch (err) {
+    apiFetch<PagedResponse<ProviderProfileDto>>(`/api/v1/providers?${key}`)
+      .then((res) => {
         if (!active) return;
-        setError(
-          err instanceof ApiError ? err.message : "Failed to load providers."
-        );
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    void load();
+        setDirectory({
+          key,
+          providers: res.items,
+          totalPages: Math.max(1, res.totalPages),
+          totalCount: res.totalCount,
+          error: null,
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setDirectory({
+          key,
+          providers: [],
+          totalPages: 1,
+          totalCount: 0,
+          error: err instanceof ApiError ? err.message : "Failed to load providers.",
+        });
+      });
     return () => {
       active = false;
     };
-  }, [search, selectedCategory, page]);
+  }, [key]);
+
+  const providers = directory?.providers ?? [];
+  const totalPages = directory?.totalPages ?? 1;
+  const error = directory?.error ?? null;
+  // Keep showing the previous results, dimmed, while a new query is in flight.
+  const refreshing = directory !== null && directory.key !== key;
 
   return (
     <div className="space-y-8 animate-fade-up">
       {/* Header & Search */}
-      <div className="landing-card-shadow rounded-3xl border border-[#eee7e4] bg-white p-7 sm:p-8">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#705a49]">
+      <div className="landing-card-shadow rounded-3xl border border-line bg-surface p-7 sm:p-8">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-accent">
           Directory
         </p>
         <div className="mt-2 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight text-[#322214]">
+            <h1 className="text-3xl font-semibold tracking-tight text-heading">
               Discover service providers
             </h1>
-            <p className="mt-1 text-sm text-[#4e453e]">
+            <p className="mt-1 text-sm text-body">
               Select a provider to view services, real-time availability, and
               verified customer reviews.
             </p>
@@ -161,7 +117,7 @@ export default function ProvidersPage() {
               }}
               placeholder="Search providers or services..."
               aria-label="Search providers or services"
-              className="w-full rounded-full border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm text-[#1e1b1a] focus:border-[#322214] focus:bg-white focus:outline-none"
+              className="ui-input w-full rounded-full px-4 py-2.5 text-sm text-ink"
             />
           </div>
         </div>
@@ -178,8 +134,8 @@ export default function ProvidersPage() {
               aria-pressed={selectedCategory === null}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-sm ${
                 selectedCategory === null
-                  ? "bg-[#322214] text-white"
-                  : "bg-[#f3ecea] text-[#4e453e] hover:bg-[#eadfd5]"
+                  ? "bg-primary text-white"
+                  : "bg-sunken text-body hover:bg-tint"
               }`}
             >
               All Categories
@@ -195,8 +151,8 @@ export default function ProvidersPage() {
                 aria-pressed={selectedCategory === cat.id}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-sm ${
                   selectedCategory === cat.id
-                    ? "bg-[#322214] text-white"
-                    : "bg-[#f3ecea] text-[#4e453e] hover:bg-[#eadfd5]"
+                    ? "bg-primary text-white"
+                    : "bg-sunken text-body hover:bg-tint"
                 }`}
               >
                 {cat.name}
@@ -215,28 +171,57 @@ export default function ProvidersPage() {
         </div>
       )}
 
+      {directory && !error && (
+        <div className="flex items-center justify-between gap-3 px-1">
+          <p role="status" className="text-sm text-body">
+            <span className="font-semibold text-heading">{directory.totalCount}</span>{" "}
+            provider{directory.totalCount === 1 ? "" : "s"}
+          </p>
+          <label className="flex items-center gap-2 text-xs font-semibold text-accent">
+            Sort by
+            <select
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value);
+                setPage(1);
+              }}
+              className="ui-input rounded-full px-3 py-1.5 text-xs font-semibold text-heading"
+            >
+              {SORTS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
       {/* Provider Grid */}
-      {loading ? (
+      {directory === null ? (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="h-56 animate-pulse rounded-3xl border border-[#eee7e4] bg-white p-6"
+              className="h-56 animate-pulse rounded-3xl border border-line bg-surface p-6"
             />
           ))}
         </div>
-      ) : providers.length === 0 ? (
-        <div className="rounded-3xl border border-[#eee7e4] bg-white p-10 text-center">
-          <p className="text-base font-semibold text-[#322214]">
+      ) : error ? null : providers.length === 0 ? (
+        <div className="rounded-3xl border border-line bg-surface p-10 text-center">
+          <p className="text-base font-semibold text-heading">
             No matching providers found
           </p>
-          <p className="mt-1 text-sm text-[#4e453e]">
+          <p className="mt-1 text-sm text-body">
             Try clearing your search or category filter, or register as a
             provider to publish services.
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div
+          aria-busy={refreshing}
+          className={`grid gap-6 transition-opacity md:grid-cols-2 lg:grid-cols-3 ${refreshing ? "opacity-60" : ""}`}
+        >
           {providers.map((provider, index) => {
             const providerServices = services.filter(
               (s) => s.providerProfileId === provider.id
@@ -246,27 +231,23 @@ export default function ProvidersPage() {
               <div
                 key={provider.id}
                 style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
-                className="landing-card-shadow animate-fade-up flex flex-col justify-between rounded-3xl border border-[#eee7e4] bg-white p-6 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
+                className="landing-card-shadow animate-fade-up flex flex-col justify-between rounded-3xl border border-line bg-surface p-6 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eadfd5] text-base font-bold text-[#322214]">
+                    <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-tint text-base font-bold text-heading">
                       {provider.displayName.slice(0, 1).toUpperCase()}
                     </div>
-                    <span className="rounded-full bg-[#f3ecea] px-3 py-1 text-[11px] font-semibold text-[#4e453e]">
-                      {provider.timeZoneId}
-                    </span>
+                    <RatingStars rating={provider.averageRating} count={provider.reviewCount} />
                   </div>
 
-                  <h2 className="mt-4 text-lg font-semibold text-[#1e1b1a]">
+                  <h2 className="mt-4 text-lg font-semibold text-ink">
                     {provider.displayName}
                   </h2>
-                  {provider.address && (
-                    <p className="mt-0.5 text-xs text-[#705a49]">
-                      {provider.address}
-                    </p>
-                  )}
-                  <p className="mt-2 line-clamp-2 text-sm text-[#4e453e]">
+                  <p className="mt-0.5 text-xs text-accent">
+                    {[provider.address, provider.timeZoneId.replace(/_/g, " ")].filter(Boolean).join(" · ")}
+                  </p>
+                  <p className="mt-2 line-clamp-2 text-sm text-body">
                     {provider.description ||
                       "Book available appointments online."}
                   </p>
@@ -276,9 +257,9 @@ export default function ProvidersPage() {
                       {providerServices.slice(0, 3).map((svc) => (
                         <span
                           key={svc.id}
-                          className="rounded-full bg-[#fff8f5] border border-[#eee7e4] px-2.5 py-0.5 text-[11px] font-medium text-[#4e453e]"
+                          className="rounded-full bg-canvas border border-line px-2.5 py-0.5 text-[11px] font-medium text-body"
                         >
-                          {svc.name} · {svc.durationMinutes}m
+                          {svc.name} · {formatPrice(svc.price)}
                         </span>
                       ))}
                     </div>
@@ -288,7 +269,7 @@ export default function ProvidersPage() {
                 <div className="mt-6 pt-2">
                   <Link
                     href={`/providers/${provider.id}`}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#322214] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#4a3728] active:scale-[0.99]"
+                    className="ui-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold"
                   >
                     <span>View Schedule &amp; Book</span>
                     <span aria-hidden="true">→</span>
@@ -307,18 +288,18 @@ export default function ProvidersPage() {
             type="button"
             disabled={page <= 1}
             onClick={() => setPage((p) => p - 1)}
-            className="rounded-full border border-[#d2c4bb] bg-white px-4 py-1.5 text-xs font-semibold text-[#322214] disabled:opacity-40"
+            className="rounded-full border border-line-strong bg-surface px-4 py-1.5 text-xs font-semibold text-heading disabled:opacity-40"
           >
             Previous
           </button>
-          <span className="text-xs font-medium text-[#4e453e]">
+          <span className="text-xs font-medium text-body">
             Page {page} of {totalPages}
           </span>
           <button
             type="button"
             disabled={page >= totalPages}
             onClick={() => setPage((p) => p + 1)}
-            className="rounded-full border border-[#d2c4bb] bg-white px-4 py-1.5 text-xs font-semibold text-[#322214] disabled:opacity-40"
+            className="rounded-full border border-line-strong bg-surface px-4 py-1.5 text-xs font-semibold text-heading disabled:opacity-40"
           >
             Next
           </button>

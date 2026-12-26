@@ -20,6 +20,23 @@ namespace AppointmentBooking.API.DTOS.Appointments
         public IReadOnlyList<AvailableSlotDto> Slots { get; set; } = [];
     }
 
+    public class DayAvailabilityDto
+    {
+        public DateOnly Date { get; set; }
+        public int OpenSlots { get; set; }
+    }
+
+    public class AvailabilitySummaryResponse
+    {
+        public int ProviderProfileId { get; set; }
+        public int ServiceId { get; set; }
+        public string TimeZoneId { get; set; } = "UTC";
+        public IReadOnlyList<DayAvailabilityDto> Days { get; set; } = [];
+
+        /// <summary>Earliest open slot in the requested range, or null when fully booked.</summary>
+        public AvailableSlotDto? NextAvailable { get; set; }
+    }
+
     public class CreateAppointmentRequest
     {
         [Required]
@@ -75,6 +92,8 @@ namespace AppointmentBooking.API.DTOS.Appointments
         public string? CustomerNote { get; set; }
         public DateTime CreatedAtUtc { get; set; }
         public DateTime UpdatedAtUtc { get; set; }
+        public string ProviderTimeZoneId { get; set; } = "UTC";
+        public bool HasReview { get; set; }
         public IReadOnlyList<AppointmentStatusHistoryDto>? StatusHistory { get; set; }
     }
 }

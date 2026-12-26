@@ -54,6 +54,8 @@ export interface ProviderProfileDto {
   isApproved: boolean;
   createdAtUtc: string;
   updatedAtUtc: string;
+  averageRating: number;
+  reviewCount: number;
 }
 
 export interface ServiceCategoryDto {
@@ -120,6 +122,14 @@ export interface AvailableSlotsResponse {
   slots: AvailableSlotDto[];
 }
 
+export interface AvailabilitySummaryResponse {
+  providerProfileId: number;
+  serviceId: number;
+  timeZoneId: string;
+  days: { date: string; openSlots: number }[];
+  nextAvailable?: AvailableSlotDto | null;
+}
+
 export interface AppointmentStatusHistoryDto {
   id: number;
   oldStatus?: string | null;
@@ -146,6 +156,8 @@ export interface AppointmentDto {
   customerNote?: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  providerTimeZoneId: string;
+  hasReview: boolean;
   statusHistory?: AppointmentStatusHistoryDto[] | null;
 }
 
@@ -185,10 +197,12 @@ export interface AiSuggestedSlotDto {
   price?: number | null;
   startAtUtc?: string | null;
   endAtUtc?: string | null;
+  timeZoneId?: string | null;
 }
 
 export interface AiMessageResponse {
   conversationId: number;
+  messageId: number;
   reply: string;
   suggestions: AiSuggestedSlotDto[];
   usedFallback: boolean;

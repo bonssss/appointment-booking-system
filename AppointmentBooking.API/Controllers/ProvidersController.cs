@@ -21,9 +21,9 @@ namespace AppointmentBooking.API.Controllers
         [HttpGet]
         [AllowAnonymous]
         [ProducesResponseType(typeof(PagedResponse<ProviderProfileDto>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetProviders([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        public async Task<IActionResult> GetProviders([FromQuery] string? search, [FromQuery] int? categoryId, [FromQuery] string? sort, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
         {
-            var result = await _providerService.GetProvidersAsync(search, page, pageSize);
+            var result = await _providerService.GetProvidersAsync(search, categoryId, sort, page, pageSize);
             return Ok(result);
         }
 
