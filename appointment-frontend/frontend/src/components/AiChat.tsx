@@ -46,7 +46,7 @@ const STARTERS: Record<string, string[]> = {
 };
 
 // App pages the assistant may mention, turned into links.
-const PAGE_PATH = /(?<![\w/.])(\/(?:providers|provider|appointments|notifications|admin|register|login)\b)(?![/\w-])/;
+const PAGE_PATH = /(?<![\w/.])(\/(?:providers|provider|account|appointments|notifications|admin|register|login)\b)(?![/\w-])/;
 
 function withLinks(text: string) {
   return text.split(PAGE_PATH).map((part, i) =>

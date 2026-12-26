@@ -32,6 +32,10 @@ export function saveAuthSession(auth: AuthResponse) {
   localStorage.setItem(USER_KEY, JSON.stringify(auth.user));
 }
 
+export function saveStoredUser(user: AuthResponse["user"]) {
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
 export function clearAuthSession() {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
@@ -118,7 +122,8 @@ export async function apiFetch<T>(
   const { auth = false, headers, ...rest } = options;
   const requestHeaders = new Headers(headers);
 
-  if (!requestHeaders.has("Content-Type") && rest.body) {
+  // For FormData the browser sets the type itself, including the part boundary.
+  if (!requestHeaders.has("Content-Type") && rest.body && !(rest.body instanceof FormData)) {
     requestHeaders.set("Content-Type", "application/json");
   }
 

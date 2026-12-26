@@ -1,305 +1,179 @@
 import Link from "next/link";
-import { HeroSchedule } from "@/components/HeroSchedule";
+import type { CSSProperties, ReactNode } from "react";
 import { Icon, type IconName } from "@/components/Icon";
+import { AskDemo } from "@/components/landing/AskDemo";
+import { BookingDemo } from "@/components/landing/BookingDemo";
+import { BellArt, ClocksArt, ConflictArt, StarsArt, WeekArt } from "@/components/landing/FeatureArt";
 
-const CATEGORIES = [
-  "Healthcare",
-  "Dental",
-  "Consulting",
-  "Wellness",
-  "Coaching",
-  "Tutoring",
-  "Beauty",
-  "Legal",
+const CATEGORIES = ["Healthcare", "Dental", "Consulting", "Wellness", "Coaching", "Tutoring", "Beauty", "Legal"];
+
+const ENDINGS = ["confirmed.", "on time.", "stress-free."];
+
+const STEPS: { title: string; text: string; icon: IconName }[] = [
+  { title: "Find the right person", text: "Search by name or service, compare ratings and prices.", icon: "search" },
+  { title: "Pick an open time", text: "See live openings for each day, or jump to the next one.", icon: "calendar" },
+  { title: "Get confirmed", text: "The provider accepts, you both get notified, and you can add it to your calendar.", icon: "check" },
 ];
 
-const FEATURES: {
-  title: string;
-  description: string;
-  icon: IconName;
-  pill: string;
-  isNew: boolean;
-}[] = [
+const FEATURES: { title: string; text: string; art: ReactNode; className: string }[] = [
   {
-    title: "Local time, every time",
-    description:
-      "Every open slot renders in the provider's time zone and persists safely in UTC, so remote and local bookings always line up.",
-    icon: "clock",
-    pill: "Automatic time-zone sync",
-    isNew: false,
+    title: "The same time is never booked twice",
+    text: "Two people can ask for one slot at the same moment. Only one gets it, and the other picks from what is still free.",
+    art: <ConflictArt />,
+    className: "lg:col-span-3",
   },
   {
-    title: "Updates and reminders",
-    description:
-      "Email and in-app alerts keep both sides informed whenever a booking changes, plus a reminder before every confirmed visit.",
-    icon: "bell",
-    pill: "Email + in-app included",
-    isNew: false,
+    title: "Every time zone lines up",
+    text: "Times always show in the provider's local time, so remote and in-person bookings mean the same hour to everyone.",
+    art: <ClocksArt />,
+    className: "lg:col-span-3",
   },
   {
-    title: "Conversational slot finder",
-    description:
-      "Describe the service and day you want in plain English. Our Gemini assistant finds real open times and waits for your confirmation.",
-    icon: "chat",
-    pill: "You stay in control",
-    isNew: true,
+    title: "Everyone stays informed",
+    text: "Alerts in the app and by email when something changes, and a reminder before each confirmed visit.",
+    art: <BellArt />,
+    className: "lg:col-span-2",
   },
   {
-    title: "Zero double-bookings",
-    description:
-      "Transactional locks and database-level overlap protection ensure the same time slot can never be reserved twice.",
-    icon: "shield",
-    pill: "Built-in conflict guard",
-    isNew: false,
+    title: "Hours that fit your week",
+    text: "Set weekly hours and split shifts, then block a morning or a whole holiday.",
+    art: <WeekArt />,
+    className: "lg:col-span-2",
   },
   {
-    title: "Flexible schedules & blocks",
-    description:
-      "Set recurring weekly hours, split shifts, and one-off breaks or days off without disrupting existing reservations.",
-    icon: "calendar",
-    pill: "Total calendar control",
-    isNew: false,
-  },
-  {
-    title: "Verified client feedback",
-    description:
-      "Reviews open only after an appointment is marked completed, keeping provider ratings honest and trustworthy.",
-    icon: "users",
-    pill: "Completed visits only",
-    isNew: false,
+    title: "Reviews you can trust",
+    text: "Only customers who completed a visit can leave a rating.",
+    art: <StarsArt />,
+    className: "md:col-span-2 lg:col-span-2",
   },
 ];
 
 export default function HomePage() {
   return (
-    <div className="space-y-20 pb-8">
-      {/* Hero Section */}
-      <section className="relative grid items-center gap-12 pt-4 lg:grid-cols-12">
-        <div aria-hidden="true" className="hero-grid pointer-events-none absolute -inset-x-4 -top-16 bottom-0 -z-10 opacity-60" />
-        <div
-          aria-hidden="true"
-          className="animate-glow pointer-events-none absolute -top-12 right-0 -z-10 h-[420px] w-[420px] rounded-full bg-radial from-mint/45 via-tint/35 to-transparent blur-3xl"
-        />
+    <div className="space-y-28 pb-8 sm:space-y-36">
+      {/* Slow drifting light behind the hero, across the full window width. */}
+      <div aria-hidden="true" className="aurora pointer-events-none absolute inset-x-0 top-0 -z-10 h-[960px] overflow-hidden">
+        <span className="aurora-a" />
+        <span className="aurora-b" />
+        <span className="aurora-c" />
+        <span className="hero-grid absolute inset-0 opacity-50" />
+      </div>
 
-        {/* Left Column */}
-        <div className="stagger space-y-6 lg:col-span-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-line-strong/60 bg-surface px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-body shadow-sm">
-            <span className="h-2 w-2 rounded-full bg-primary" />
-            Smart Scheduling · Powered by AI
-          </div>
-
-          <h1 className="text-4xl font-semibold leading-[1.05] tracking-tight text-heading sm:text-5xl lg:text-[4rem]">
-            Every booking, <span className="text-gradient">calm</span> and right on time.
+      <section className="grid items-center gap-16 pt-8 lg:min-h-[640px] lg:grid-cols-12 lg:gap-10">
+        <div className="lg:col-span-6">
+          <h1 className="text-[2.75rem] font-semibold leading-[1.04] tracking-[-0.035em] text-heading sm:text-6xl lg:text-[4.5rem]">
+            <span className="sr-only">Every booking, confirmed, on time and stress-free.</span>
+            <span aria-hidden="true">
+              <span className="word-mask"><span className="word-rise">Every</span></span>{" "}
+              <span className="word-mask"><span className="word-rise" style={{ animationDelay: "90ms" }}>booking,</span></span>
+              <span className="word-swap">
+                {ENDINGS.map((word, i) => (
+                  <span key={word} className="text-gradient" style={{ "--i": i } as CSSProperties}>{word}</span>
+                ))}
+              </span>
+            </span>
           </h1>
 
-          <p className="max-w-xl text-base leading-relaxed text-body sm:text-lg">
-            One platform to find trusted professionals, see live open slots, and
-            confirm appointments without back-and-forth emails or double-books.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href="/providers"
-              className="ui-btn-primary inline-flex h-13 items-center gap-2 rounded-full px-7 text-sm font-semibold"
-            >
-              <span>Explore Providers</span>
-              <span aria-hidden="true">→</span>
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex h-13 items-center rounded-full border border-line-strong bg-surface px-6 text-sm font-semibold text-heading transition-all duration-200 hover:-translate-y-0.5 hover:bg-subtle hover:shadow-md active:scale-[0.98]"
-            >
-              Sign In
-            </Link>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-faint">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-tint text-[10px] text-heading">
-                ✓
-              </span>
-              Live open slots
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-tint text-[10px] text-heading">
-                ✓
-              </span>
-              Automated reminders
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-tint text-[10px] text-heading">
-                ✓
-              </span>
-              Conflict-free calendar
-            </span>
-          </div>
-        </div>
-
-        {/* Right Column: Day Schedule Card */}
-        <div className="animate-fade-up relative lg:col-span-6" style={{ animationDelay: "120ms" }}>
-          {/* Floating top-left badge */}
-          <div className="landing-card-shadow animate-float-slow absolute -top-10 left-2 z-10 hidden items-center gap-2.5 rounded-2xl border border-line-strong/50 bg-surface px-3.5 py-2.5 sm:flex">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs text-white">
-              ✓
-            </span>
-            <div>
-              <p className="text-xs font-semibold text-ink">
-                Confirmation delivered
-              </p>
-              <p className="text-[11px] text-accent">Sent to both parties</p>
+          <div className="stagger mt-7 space-y-8">
+            <p className="max-w-lg text-lg leading-relaxed text-body">
+              Find a trusted professional, see the times that are really open, and
+              book in seconds. No calls, no back-and-forth.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/providers" className="ui-btn-primary group inline-flex h-14 items-center gap-2.5 rounded-full px-8 text-base font-semibold">
+                Find a provider
+                <Icon name="arrow" className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1" />
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex h-14 items-center rounded-full border border-line-strong bg-surface/70 px-7 text-base font-semibold text-heading backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-brand hover:shadow-md active:scale-[0.98]"
+              >
+                Offer your services
+              </Link>
             </div>
           </div>
+        </div>
 
-          <HeroSchedule />
-
-          {/* Floating bottom-right badge */}
-          <div className="landing-card-shadow animate-float-delayed absolute -bottom-4 right-4 z-10 hidden items-center gap-2 rounded-full bg-panel px-4 py-2 text-xs font-semibold text-white sm:flex">
-            <span className="h-2 w-2 rounded-full bg-mint" />
-            Slot reserved · 14:00
-          </div>
+        <div className="hero-card lg:col-span-6 lg:pl-6">
+          <BookingDemo />
         </div>
       </section>
 
-      {/* Category Strip */}
-      <section className="-mx-4 bg-subtle py-7 sm:-mx-6">
-        <div className="mx-auto max-w-6xl px-4 text-center sm:px-6">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-accent">
-            Built for teams and solo practitioners
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium text-body">
-            {CATEGORIES.map((cat, idx) => (
-              <span key={cat} className="inline-flex items-center gap-6">
-                <span className="rounded-full px-2 py-0.5 transition-colors duration-200 hover:bg-tint hover:text-heading">
-                  {cat}
-                </span>
-                {idx < CATEGORIES.length - 1 && (
-                  <span className="text-mint" aria-hidden="true">
-                    ✦
-                  </span>
-                )}
+      {/* Endless strip; the second copy only fills the loop. */}
+      <section aria-label="Popular categories" className="marquee -mx-4 sm:-mx-6">
+        <div className="marquee-track">
+          {[0, 1].map((copy) => (
+            <ul key={copy} aria-hidden={copy === 1 || undefined} className="flex shrink-0 items-center">
+              {CATEGORIES.map((category) => (
+                <li key={category} className="flex items-center text-2xl font-semibold tracking-tight text-heading/70 sm:text-3xl">
+                  <span className="px-7">{category}</span>
+                  <Icon name="spark" className="h-5 w-5 text-brand" />
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="reveal max-w-xl text-3xl font-semibold tracking-tight text-balance text-heading sm:text-5xl">
+          Booked in three steps
+        </h2>
+        <ol className="steps relative mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
+          <span aria-hidden="true" className="steps-line" />
+          {STEPS.map((step, i) => (
+            <li key={step.title} className="reveal relative flex gap-5 md:block" style={{ "--shift": `${i * 7}%` } as CSSProperties}>
+              <span className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-heading">
+                <Icon name={step.icon} className="h-6 w-6" />
               </span>
-            ))}
-          </div>
-        </div>
+              <div>
+                <h3 className="text-xl font-semibold text-heading md:mt-6">{step.title}</h3>
+                <p className="mt-2 max-w-xs text-base leading-relaxed text-body">{step.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
       </section>
 
-      {/* Features Bento Grid */}
-      <section className="reveal space-y-10">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-accent">
-            Why Appointly
-          </p>
-          <h2 className="mt-2 text-3xl font-semibold tracking-tight text-heading sm:text-4xl">
-            Quietly reliable scheduling
-          </h2>
-          <p className="mt-3 text-base text-body">
-            Thoughtful defaults that keep calendars accurate and clients informed.
-          </p>
-        </div>
-
-        <div className="stagger grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((feat) => (
-            <div
-              key={feat.title}
-              className="ui-card flex flex-col justify-between rounded-3xl p-6 hover:border-mint"
-            >
-              <div>
-                <div className="flex items-center justify-between rounded-2xl bg-subtle px-4 py-5">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-tint text-sm font-bold text-heading">
-                    <Icon name={feat.icon} className="h-5 w-5" />
-                  </span>
-                  {feat.isNew && (
-                    <span className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
-                      NEW
-                    </span>
-                  )}
+      <section>
+        <h2 className="reveal max-w-2xl text-3xl font-semibold tracking-tight text-balance text-heading sm:text-5xl">
+          The details are handled for you
+        </h2>
+        <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-6">
+          {FEATURES.map((feature) => (
+            <div key={feature.title} className={`reveal ${feature.className}`}>
+              <article className="glow tilt h-full overflow-hidden rounded-[28px] border border-line bg-surface">
+                <div aria-hidden="true" className="h-48 bg-subtle p-6">{feature.art}</div>
+                <div className="p-6">
+                  <h3 className="text-xl font-semibold tracking-tight text-heading">{feature.title}</h3>
+                  <p className="mt-2 text-[15px] leading-relaxed text-body">{feature.text}</p>
                 </div>
-
-                <h3 className="mt-5 text-lg font-semibold text-ink">
-                  {feat.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-body">
-                  {feat.description}
-                </p>
-              </div>
-
-              <div className="mt-5">
-                <span className="inline-block rounded-full bg-tint px-3 py-1 text-xs font-semibold text-heading">
-                  {feat.pill}
-                </span>
-              </div>
+              </article>
             </div>
           ))}
         </div>
       </section>
 
-      {/* AI Concierge Banner */}
-      <section className="reveal landing-card-shadow flex flex-col items-start justify-between gap-6 rounded-3xl border border-line bg-surface p-7 md:flex-row md:items-center">
-        <div className="flex items-center gap-5">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-tint text-heading">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              className="h-6 w-6"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"
-              />
-            </svg>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-accent">
-              AI Concierge
-            </p>
-            <h3 className="mt-1 text-lg font-semibold text-ink">
-              Tell us what you need and we&apos;ll find the earliest opening.
-            </h3>
-            <span className="mt-1.5 inline-block rounded-full bg-sunken px-3 py-0.5 text-xs font-medium text-body">
-              Live search · always free · confirmation required
-            </span>
-          </div>
+      <AskDemo />
+
+      <section className="cta reveal relative overflow-hidden rounded-[36px] bg-panel px-6 py-20 text-center text-white sm:px-12 sm:py-24">
+        <div aria-hidden="true" className="aurora pointer-events-none absolute inset-0 opacity-60">
+          <span className="aurora-a" />
+          <span className="aurora-c" />
         </div>
-
-        <Link
-          href="/ai-assistant"
-          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line-strong bg-canvas px-5 py-2.5 text-sm font-semibold text-heading transition-all duration-200 hover:-translate-y-0.5 hover:bg-tint hover:shadow-md"
-        >
-          Open AI Assistant →
-        </Link>
-      </section>
-
-      {/* Deep Slate Final CTA */}
-      <section className="relative overflow-hidden rounded-3xl bg-panel px-6 py-14 text-center text-white shadow-xl sm:px-12">
-        <div
-          aria-hidden="true"
-          className="animate-glow pointer-events-none absolute -top-24 left-1/2 h-64 w-96 -translate-x-1/2 rounded-full bg-radial from-mint/20 to-transparent blur-2xl"
-        />
-        <div className="relative mx-auto max-w-xl space-y-5">
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Make scheduling the easiest part of your day.
-          </h2>
-          <p className="text-sm leading-relaxed text-on-panel sm:text-base">
-            Join as a customer to reserve appointments in seconds, or open your
-            provider workspace to publish services and working hours.
+        <div className="relative mx-auto max-w-2xl">
+          <h2 className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">Your next appointment is a minute away</h2>
+          <p className="mx-auto mt-5 max-w-lg text-base leading-relaxed text-on-panel sm:text-lg">
+            Create an account to book, or open a provider workspace and publish
+            your services.
           </p>
-          <div className="pt-2">
-            <Link
-              href="/register"
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-semibold text-panel transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl active:scale-[0.98]"
-            >
-              <span>Create Free Account</span>
-              <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-xs text-on-panel-soft">
-            <span>✓ Ready in minutes</span>
-            <span>✓ Dedicated portals</span>
-            <span>✓ Real-time alerts</span>
-          </div>
+          <Link
+            href="/register"
+            className="group mt-9 inline-flex h-14 items-center gap-2.5 rounded-full bg-white px-8 text-base font-semibold text-[#1f332c] transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl active:scale-[0.98]"
+          >
+            Create your account
+            <Icon name="arrow" className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1" />
+          </Link>
         </div>
       </section>
     </div>

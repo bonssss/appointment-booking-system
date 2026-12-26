@@ -2,8 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
+import "./motion.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
+import { PointerGlow } from "@/components/PointerGlow";
 import { Footer } from "@/components/Footer";
 import { ChatWidget } from "@/components/ChatWidget";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -42,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={null}>
             <Footer />
           </Suspense>
+          <PointerGlow />
           <CommandPalette />
           <Suspense fallback={null}>
             <ChatWidget />

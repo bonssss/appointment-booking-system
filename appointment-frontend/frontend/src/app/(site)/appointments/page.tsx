@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Avatar } from "@/components/Avatar";
 import { AddToCalendar } from "@/components/AddToCalendar";
 import { AppointmentTimeline } from "@/components/AppointmentTimeline";
 import { DateStrip } from "@/components/DateStrip";
@@ -536,7 +537,9 @@ export default function MyAppointmentsPage() {
                 className="landing-card-shadow animate-fade-up rounded-3xl border border-line bg-surface p-6 transition-colors duration-300 hover:border-line-strong"
               >
                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                <div className="space-y-1">
+                <div className="flex items-center gap-4">
+                <Avatar name={apt.providerDisplayName} url={apt.providerPhotoUrl} size={52} className="rounded-2xl" />
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className="text-xs font-bold uppercase tracking-wider text-accent">
                       {apt.publicReference}
@@ -550,6 +553,7 @@ export default function MyAppointmentsPage() {
                     {formatDateTime(apt.startAtUtc)} · {apt.durationMinutesSnapshot} min
                     {apt.priceSnapshot != null ? ` · ${formatPrice(apt.priceSnapshot)}` : ""}
                   </p>
+                </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">

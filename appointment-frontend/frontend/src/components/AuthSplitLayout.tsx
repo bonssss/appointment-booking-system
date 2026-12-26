@@ -28,8 +28,11 @@ export function AuthSplitLayout({
         >
           <div
             aria-hidden="true"
-            className="animate-glow pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-radial from-mint/30 to-transparent blur-2xl"
-          />
+            className="aurora pointer-events-none absolute inset-0 opacity-50"
+          >
+            <span className="aurora-a" />
+            <span className="aurora-c" />
+          </div>
 
           <div className="stagger relative z-10 space-y-3">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-on-panel backdrop-blur">

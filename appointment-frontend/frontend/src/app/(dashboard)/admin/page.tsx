@@ -8,6 +8,7 @@ import {
   MiniSparkline,
   StatusDonutChart,
 } from "@/components/DashboardCharts";
+import { CountUp } from "@/components/CountUp";
 import { DashboardShell, type SidebarTab } from "@/components/DashboardShell";
 import { useAuth } from "@/context/AuthContext";
 import { Icon, type IconName } from "@/components/Icon";
@@ -356,7 +357,7 @@ export default function AdminPortalPage() {
                       <Icon name={kpi.icon} />
                     </span>
                     <p className="mt-2.5 text-2xl font-bold text-heading">
-                      {kpi.value}
+                      <CountUp value={kpi.value} />
                     </p>
                     <p className="text-xs text-accent">{kpi.label}</p>
                   </div>

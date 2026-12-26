@@ -11,6 +11,7 @@ export interface UserDto {
   name: string;
   email: string;
   phoneNumber?: string | null;
+  photoUrl?: string | null;
   role: string;
   isActive: boolean;
   createdAtUtc: string;
@@ -50,6 +51,7 @@ export interface ProviderProfileDto {
   description?: string | null;
   phoneNumber?: string | null;
   address?: string | null;
+  photoUrl?: string | null;
   timeZoneId: string;
   isApproved: boolean;
   createdAtUtc: string;
@@ -75,6 +77,7 @@ export interface ServiceDto {
   description?: string | null;
   durationMinutes: number;
   price?: number | null;
+  imageUrl?: string | null;
   isActive: boolean;
   createdAtUtc: string;
   updatedAtUtc: string;
@@ -144,8 +147,10 @@ export interface AppointmentDto {
   publicReference: string;
   customerUserId: number;
   customerName: string;
+  customerPhotoUrl?: string | null;
   providerProfileId: number;
   providerDisplayName: string;
+  providerPhotoUrl?: string | null;
   serviceId: number;
   serviceNameSnapshot: string;
   durationMinutesSnapshot: number;
@@ -166,6 +171,7 @@ export interface ReviewDto {
   appointmentId: number;
   customerUserId: number;
   customerName: string;
+  customerPhotoUrl?: string | null;
   providerProfileId: number;
   rating: number;
   comment?: string | null;

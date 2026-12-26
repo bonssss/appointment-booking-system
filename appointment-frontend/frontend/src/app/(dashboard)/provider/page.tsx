@@ -8,13 +8,17 @@ import {
   MiniSparkline,
   StatusDonutChart,
 } from "@/components/DashboardCharts";
+import { Avatar } from "@/components/Avatar";
+import { CountUp } from "@/components/CountUp";
 import { DashboardShell, type SidebarTab } from "@/components/DashboardShell";
 import { Icon, type IconName } from "@/components/Icon";
+import { ImagePicker } from "@/components/ImagePicker";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch, ApiError, fetchAllPages } from "@/lib/api";
 import { formatDateTime, formatPrice, zonedToUtcIso } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
+import { removeImage, uploadImage } from "@/lib/images";
 import { loginHref } from "@/lib/navigation";
 import type {
   AppointmentDto,
@@ -89,6 +93,9 @@ function hourInZone(date: Date, timeZoneId: string | null): number {
   // Some locales report 24 for midnight.
   return hour === 24 ? 0 : hour;
 }
+
+const PROVIDER_PHOTO_PATH = "/api/v1/providers/me/photo";
+const serviceImagePath = (id: number) => `/api/v1/services/${id}/image`;
 
 const ACTION_FEEDBACK = {
   confirm: "Appointment confirmed. The customer has been notified.",
@@ -167,6 +174,7 @@ export default function ProviderPortalPage() {
   const [svcDuration, setSvcDuration] = useState<number>(30);
   const [svcPrice, setSvcPrice] = useState<string>("");
   const [svcDescription, setSvcDescription] = useState("");
+  const [newServiceImage, setNewServiceImage] = useState<{ image: Blob; preview: string } | null>(null);
 
   const [availDay, setAvailDay] = useState<number>(1);
   const [availStart, setAvailStart] = useState("09:00");
@@ -274,6 +282,15 @@ export default function ProviderPortalPage() {
     setEditSvcPrice("");
   };
 
+  const setServiceImage = (id: number, imageUrl: string | null) =>
+    setMyServices((current) => current.map((s) => (s.id === id ? { ...s, imageUrl } : s)));
+
+  /** A new service has no id yet, so its image waits here until it is published. */
+  const chooseNewServiceImage = (image: Blob | null) => {
+    if (newServiceImage) URL.revokeObjectURL(newServiceImage.preview);
+    setNewServiceImage(image && { image, preview: URL.createObjectURL(image) });
+  };
+
   const handleSubmitService = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -295,7 +312,7 @@ export default function ProviderPortalPage() {
         setEditingServiceId(null);
         setFeedback("Service updated.");
       } else {
-        await apiFetch<ServiceDto>("/api/v1/services", {
+        const created = await apiFetch<ServiceDto>("/api/v1/services", {
           method: "POST",
           auth: true,
           body: JSON.stringify({
@@ -310,6 +327,17 @@ export default function ProviderPortalPage() {
         setSvcPrice("");
         setSvcDescription("");
         setFeedback("Service published.");
+        if (newServiceImage) {
+          chooseNewServiceImage(null);
+          try {
+            await uploadImage(serviceImagePath(created.id), newServiceImage.image);
+          } catch (err) {
+            // The service itself is saved, so say what is missing instead of failing.
+            setError(
+              `The service was published without its image. ${err instanceof ApiError ? err.message : "The upload failed."} You can add it with Edit.`
+            );
+          }
+        }
       }
       await loadPortalData();
     } catch (err) {
@@ -710,7 +738,7 @@ export default function ProviderPortalPage() {
                       <Icon name={kpi.icon} />
                     </span>
                     <p className="mt-2.5 text-2xl font-bold text-heading">
-                      {kpi.value}
+                      <CountUp value={kpi.value} />
                     </p>
                     <p className="text-xs text-accent">{kpi.label}</p>
                   </div>
@@ -1051,7 +1079,9 @@ export default function ProviderPortalPage() {
               style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
               className="animate-fade-up flex flex-col justify-between gap-3 rounded-2xl border border-line bg-canvas p-4 transition-all duration-300 hover:shadow-lg md:flex-row md:items-center"
             >
-              <div>
+              <div className="flex items-start gap-3.5">
+              <Avatar name={apt.customerName} url={apt.customerPhotoUrl} size={44} />
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-accent">
                     {apt.publicReference}
@@ -1071,6 +1101,7 @@ export default function ProviderPortalPage() {
                     {apt.customerNote}
                   </p>
                 )}
+              </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {apt.status === "Pending" && (
@@ -1201,6 +1232,31 @@ export default function ProviderPortalPage() {
             placeholder="What should customers expect? (optional)"
             className="w-full rounded-2xl border border-line-strong bg-canvas px-4 py-2.5 text-sm"
           />
+          {editingServiceId != null ? (
+            <ImagePicker
+              key={editingServiceId}
+              label="Service image (optional)"
+              hint="Customers see it when choosing a service. Saved as soon as you choose it."
+              shape="wide"
+              url={myServices.find((s) => s.id === editingServiceId)?.imageUrl}
+              onPick={async (image) =>
+                setServiceImage(editingServiceId, await uploadImage(serviceImagePath(editingServiceId), image))
+              }
+              onRemove={async () => {
+                await removeImage(serviceImagePath(editingServiceId));
+                setServiceImage(editingServiceId, null);
+              }}
+            />
+          ) : (
+            <ImagePicker
+              label="Service image (optional)"
+              hint="Customers see it when choosing a service."
+              shape="wide"
+              url={newServiceImage?.preview}
+              onPick={(image) => chooseNewServiceImage(image)}
+              onRemove={() => chooseNewServiceImage(null)}
+            />
+          )}
           <div className="flex gap-2">
             <button
               type="submit"
@@ -1226,11 +1282,14 @@ export default function ProviderPortalPage() {
                   key={s.id}
                   className="flex items-center justify-between gap-2 rounded-xl bg-canvas px-4 py-2.5 text-sm"
                 >
-                  <div>
-                    <span className="font-semibold">{s.name}</span>
-                    <span className="ml-2 text-accent">
-                      {s.durationMinutes} min ·{" "}
-                      {formatPrice(s.price)}
+                  <div className="flex items-center gap-3">
+                    <Avatar name={s.name} url={s.imageUrl} size={40} className="rounded-xl" />
+                    <span>
+                      <span className="font-semibold">{s.name}</span>
+                      <span className="ml-2 text-accent">
+                        {s.durationMinutes} min ·{" "}
+                        {formatPrice(s.price)}
+                      </span>
                     </span>
                   </div>
                   <span className="flex shrink-0 gap-2">
@@ -1440,6 +1499,23 @@ export default function ProviderPortalPage() {
           <h2 className="text-lg font-semibold text-heading">
             {myProfile ? "Update Provider Profile" : "Create Provider Profile"}
           </h2>
+          {myProfile ? (
+            <ImagePicker
+              label="Provider photo or logo"
+              hint="Customers see it in search and on your page. Saved as soon as you choose it."
+              url={myProfile.photoUrl}
+              onPick={async (image) => {
+                const photoUrl = await uploadImage(PROVIDER_PHOTO_PATH, image);
+                setMyProfile((current) => current && { ...current, photoUrl });
+              }}
+              onRemove={async () => {
+                await removeImage(PROVIDER_PHOTO_PATH);
+                setMyProfile((current) => current && { ...current, photoUrl: null });
+              }}
+            />
+          ) : (
+            <p className="text-sm text-body">You can add a photo or logo once the profile is created.</p>
+          )}
           <input
             required
             aria-label="Business or display name"

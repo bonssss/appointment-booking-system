@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Avatar } from "@/components/Avatar";
 import { RatingStars } from "@/components/RatingStars";
 import { apiFetch, ApiError, fetchAllPages } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
@@ -231,13 +232,16 @@ export default function ProvidersPage() {
               <div
                 key={provider.id}
                 style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
-                className="landing-card-shadow animate-fade-up flex flex-col justify-between rounded-3xl border border-line bg-surface p-6 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
+                className="landing-card-shadow glow group animate-fade-up flex flex-col justify-between rounded-3xl border border-line bg-surface p-6"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-tint text-base font-bold text-heading">
-                      {provider.displayName.slice(0, 1).toUpperCase()}
-                    </div>
+                    <Avatar
+                      name={provider.displayName}
+                      url={provider.photoUrl}
+                      size={56}
+                      className="rounded-2xl transition-all duration-500 group-hover:rounded-[28px] group-hover:bg-primary group-hover:text-white"
+                    />
                     <RatingStars rating={provider.averageRating} count={provider.reviewCount} />
                   </div>
 
