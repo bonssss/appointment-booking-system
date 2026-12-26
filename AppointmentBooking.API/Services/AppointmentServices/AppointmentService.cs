@@ -649,8 +649,8 @@ namespace AppointmentBooking.API.Services.AppointmentServices
 
             var dataSql = $"""
                 SELECT a.id, a.public_reference AS PublicReference, a.customer_user_id AS CustomerUserId,
-                       cu.name AS CustomerName, a.provider_profile_id AS ProviderProfileId,
-                       p.display_name AS ProviderDisplayName, a.service_id AS ServiceId,
+                       cu.name AS CustomerName, cu.photo_url AS CustomerPhotoUrl, a.provider_profile_id AS ProviderProfileId,
+                       p.display_name AS ProviderDisplayName, p.photo_url AS ProviderPhotoUrl, a.service_id AS ServiceId,
                        a.service_name_snapshot AS ServiceNameSnapshot,
                        a.duration_minutes_snapshot AS DurationMinutesSnapshot,
                        a.price_snapshot AS PriceSnapshot, a.start_at_utc AS StartAtUtc, a.end_at_utc AS EndAtUtc,
@@ -701,8 +701,8 @@ namespace AppointmentBooking.API.Services.AppointmentServices
         {
             const string sql = """
                 SELECT a.id, a.public_reference AS PublicReference, a.customer_user_id AS CustomerUserId,
-                       cu.name AS CustomerName, a.provider_profile_id AS ProviderProfileId,
-                       p.display_name AS ProviderDisplayName, a.service_id AS ServiceId,
+                       cu.name AS CustomerName, cu.photo_url AS CustomerPhotoUrl, a.provider_profile_id AS ProviderProfileId,
+                       p.display_name AS ProviderDisplayName, p.photo_url AS ProviderPhotoUrl, a.service_id AS ServiceId,
                        a.service_name_snapshot AS ServiceNameSnapshot,
                        a.duration_minutes_snapshot AS DurationMinutesSnapshot,
                        a.price_snapshot AS PriceSnapshot, a.start_at_utc AS StartAtUtc, a.end_at_utc AS EndAtUtc,

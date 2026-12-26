@@ -46,7 +46,7 @@ namespace AppointmentBooking.API.Services.AdminServices
             });
 
             var dataSql = $"""
-                SELECT id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
+                SELECT id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
                 {whereClause}
                 ORDER BY created_at_utc DESC
                 LIMIT @PageSize OFFSET @Offset;
@@ -84,7 +84,7 @@ namespace AppointmentBooking.API.Services.AdminServices
                 UPDATE users
                 SET role = @Role, updated_at_utc = @Now
                 WHERE id = @Id
-                RETURNING id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
+                RETURNING id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
                 """;
 
             var updated = await connection.QueryFirstOrDefaultAsync<UserDto>(sql, new
@@ -106,7 +106,7 @@ namespace AppointmentBooking.API.Services.AdminServices
                 UPDATE users
                 SET is_active = @IsActive, updated_at_utc = @Now
                 WHERE id = @Id
-                RETURNING id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
+                RETURNING id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
                 """;
 
             var updated = await connection.QueryFirstOrDefaultAsync<UserDto>(sql, new
@@ -132,7 +132,7 @@ namespace AppointmentBooking.API.Services.AdminServices
 
             const string sql = """
                 SELECT id, user_id AS UserId, display_name AS DisplayName, description,
-                       phone_number AS PhoneNumber, address, time_zone_id AS TimeZoneId,
+                       phone_number AS PhoneNumber, photo_url AS PhotoUrl, address, time_zone_id AS TimeZoneId,
                        is_approved AS IsApproved, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
                 FROM provider_profiles
                 ORDER BY created_at_utc DESC
@@ -157,7 +157,7 @@ namespace AppointmentBooking.API.Services.AdminServices
                 SET is_approved = @IsApproved, updated_at_utc = @Now
                 WHERE id = @Id
                 RETURNING id, user_id AS UserId, display_name AS DisplayName, description,
-                          phone_number AS PhoneNumber, address, time_zone_id AS TimeZoneId,
+                          phone_number AS PhoneNumber, photo_url AS PhotoUrl, address, time_zone_id AS TimeZoneId,
                           is_approved AS IsApproved, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 

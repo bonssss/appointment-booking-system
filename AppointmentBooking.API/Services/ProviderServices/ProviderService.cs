@@ -46,7 +46,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
 
             var dataSql = $"""
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
-                       p.phone_number AS PhoneNumber, p.address, p.time_zone_id AS TimeZoneId,
+                       p.phone_number AS PhoneNumber, p.photo_url AS PhotoUrl, p.address, p.time_zone_id AS TimeZoneId,
                        p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
                        (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
                         WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,
@@ -80,7 +80,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
 
             const string sql = """
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
-                       p.phone_number AS PhoneNumber, p.address, p.time_zone_id AS TimeZoneId,
+                       p.phone_number AS PhoneNumber, p.photo_url AS PhotoUrl, p.address, p.time_zone_id AS TimeZoneId,
                        p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
                        (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
                         WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,
@@ -116,7 +116,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
                 INSERT INTO provider_profiles (user_id, display_name, description, phone_number, address, time_zone_id, is_approved, created_at_utc, updated_at_utc)
                 VALUES (@UserId, @DisplayName, @Description, @PhoneNumber, @Address, @TimeZoneId, FALSE, @Now, @Now)
                 RETURNING id, user_id AS UserId, display_name AS DisplayName, description,
-                          phone_number AS PhoneNumber, address, time_zone_id AS TimeZoneId,
+                          phone_number AS PhoneNumber, photo_url AS PhotoUrl, address, time_zone_id AS TimeZoneId,
                           is_approved AS IsApproved, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 
@@ -153,7 +153,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
                     updated_at_utc = @Now
                 WHERE user_id = @UserId
                 RETURNING id, user_id AS UserId, display_name AS DisplayName, description,
-                          phone_number AS PhoneNumber, address, time_zone_id AS TimeZoneId,
+                          phone_number AS PhoneNumber, photo_url AS PhotoUrl, address, time_zone_id AS TimeZoneId,
                           is_approved AS IsApproved, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 
@@ -182,7 +182,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
 
             const string sql = """
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
-                       p.phone_number AS PhoneNumber, p.address, p.time_zone_id AS TimeZoneId,
+                       p.phone_number AS PhoneNumber, p.photo_url AS PhotoUrl, p.address, p.time_zone_id AS TimeZoneId,
                        p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
                        (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
                         WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,
