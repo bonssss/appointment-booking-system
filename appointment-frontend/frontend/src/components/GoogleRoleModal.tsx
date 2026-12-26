@@ -41,19 +41,19 @@ export function GoogleRoleModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="google-role-title"
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1e1b1a]/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
     >
-      <div className="animate-pop w-full max-w-md rounded-3xl border border-[#eee7e4] bg-white p-7 shadow-2xl">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#705a49]">
+      <div className="animate-pop w-full max-w-md rounded-3xl border border-line bg-surface p-7 shadow-2xl">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-accent">
           One last step
         </p>
         <h2
           id="google-role-title"
-          className="mt-1.5 text-2xl font-semibold text-[#322214]"
+          className="mt-1.5 text-2xl font-semibold text-heading"
         >
           How will you use Appointly?
         </h2>
-        <p className="mt-1 text-sm text-[#4e453e]">
+        <p className="mt-1 text-sm text-body">
           Choose your account type to finish setting up your new Google account.
         </p>
 
@@ -71,12 +71,12 @@ export function GoogleRoleModal({
               onClick={() => setRole(opt.value)}
               className={`w-full rounded-2xl border p-4 text-left transition-all duration-200 ${
                 role === opt.value
-                  ? "border-[#322214] bg-[#f9f2ef] shadow-xs"
-                  : "border-[#eee7e4] hover:border-[#d2c4bb] hover:bg-[#fff8f5]"
+                  ? "border-primary bg-subtle shadow-xs"
+                  : "border-line hover:border-line-strong hover:bg-canvas"
               }`}
             >
-              <p className="text-sm font-semibold text-[#322214]">{opt.title}</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#4e453e]">
+              <p className="text-sm font-semibold text-heading">{opt.title}</p>
+              <p className="mt-1 text-xs leading-relaxed text-body">
                 {opt.description}
               </p>
             </button>

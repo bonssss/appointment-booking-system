@@ -1,52 +1,123 @@
 @import "tailwindcss";
 
-:root {
-  --landing-surface: #fff8f5;
-  --landing-surface-lowest: #ffffff;
-  --landing-surface-container-low: #f9f2ef;
-  --landing-surface-container: #f3ecea;
-  --landing-surface-container-high: #eee7e4;
-  --landing-primary: #322214;
-  --landing-primary-container: #4a3728;
-  --landing-primary-fixed: #eadfd5;
-  --landing-primary-fixed-dim: #dec1ac;
-  --landing-soft-callout: #705a49;
-  --landing-on-surface: #1e1b1a;
-  --landing-on-surface-variant: #4e453e;
-  --landing-outline-variant: #d2c4bb;
-  --landing-shadow: 0 18px 44px rgba(50, 34, 20, 0.08);
+/*
+ * Design tokens. Every colour in the app comes from here: change a value once
+ * and each bg-*, text-*, border-* utility follows, in both themes.
+ */
+@theme {
+  --color-canvas: #f7f9f7;
+  --color-surface: #ffffff;
+  --color-subtle: #eef2ef;
+  --color-sunken: #e6ece8;
+  --color-tint: #dce7e1;
+  --color-mint: #b7cfc2;
+  --color-line: #dde4df;
+  --color-line-strong: #c2cfc8;
+  --color-heading: #1f332c;
+  --color-ink: #16211d;
+  --color-body: #42524c;
+  --color-accent: #3e6355;
+  --color-faint: #5a6661;
+  --color-primary: #1f332c;
+  --color-primary-hover: #2e4a40;
+  --color-brand: #4f7c6b;
+  --color-brand-hover: #3e6355;
+  /* Panels that stay dark in both themes, and the text on them. */
+  --color-panel: #1f332c;
+  --color-on-panel: #dce7e1;
+  --color-on-panel-soft: #b7cfc2;
 }
 
 @theme inline {
-  --color-background: var(--landing-surface);
-  --color-foreground: var(--landing-on-surface);
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+:root {
+  color-scheme: light;
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(255, 255, 255, 0.8);
+  --card-shadow: 0 18px 44px rgba(31, 51, 44, 0.08);
+  --card-shadow-hover: 0 18px 42px rgba(31, 51, 44, 0.12);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --glass: rgba(22, 33, 29, 0.78);
+  --glass-strong: rgba(34, 50, 44, 0.85);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --card-shadow: 0 18px 44px rgba(0, 0, 0, 0.35);
+  --card-shadow-hover: 0 18px 42px rgba(0, 0, 0, 0.5);
+
+  --color-canvas: #0f1714;
+  --color-surface: #16211d;
+  --color-subtle: #1b2823;
+  --color-sunken: #22322c;
+  --color-tint: #274037;
+  --color-mint: #5f8a78;
+  --color-line: #263831;
+  --color-line-strong: #3a5147;
+  --color-heading: #e8f1ec;
+  --color-ink: #e3ebe7;
+  --color-body: #b4c3bc;
+  --color-accent: #93bda9;
+  --color-faint: #8fa199;
+  --color-primary: #477562;
+  --color-primary-hover: #3d6655;
+  --color-brand: #477562;
+  --color-brand-hover: #3d6655;
+  --color-panel: #14241e;
+
+  /* Status hues: same utilities, re-tuned for dark surfaces. */
+  --color-red-50: #351719;
+  --color-red-100: #4a1c1f;
+  --color-red-200: #6b2a2e;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-red-900: #fecaca;
+  --color-emerald-50: #10291f;
+  --color-emerald-100: #153728;
+  --color-emerald-200: #1f5140;
+  --color-emerald-800: #a7f3d0;
+  --color-amber-50: #33260f;
+  --color-amber-100: #433113;
+  --color-amber-300: #7a5a1e;
+  --color-amber-800: #fcd34d;
+  --color-slate-200: #2b3a41;
+  --color-slate-300: #42545c;
+  --color-slate-700: #cbd5e1;
+  --color-orange-100: #43270f;
+  --color-orange-800: #fdba74;
+  --color-rose-100: #451b27;
+  --color-rose-800: #fda4af;
+  --color-indigo-100: #23264f;
+  --color-indigo-800: #a5b4fc;
+}
+
 body {
-  background-color: var(--landing-surface);
-  color: var(--landing-on-surface);
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
   font-family: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .landing-glass {
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--glass);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: var(--landing-shadow);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--card-shadow);
 }
 
 .landing-glass-button {
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--glass-strong);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(210, 196, 187, 0.65);
-  box-shadow: var(--landing-shadow);
+  border: 1px solid var(--color-line-strong);
+  box-shadow: var(--card-shadow);
 }
 
 .landing-card-shadow {
-  box-shadow: var(--landing-shadow);
+  box-shadow: var(--card-shadow);
 }
 
 @keyframes fadeUp {
@@ -190,7 +261,7 @@ body {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #eee7e4 25%, #f9f2ef 50%, #eee7e4 75%);
+  background: linear-gradient(90deg, var(--color-line) 25%, var(--color-subtle) 50%, var(--color-line) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
   border-radius: 0.75rem;
@@ -240,30 +311,30 @@ body {
 
 /* Reusable interactive surfaces */
 .ui-card {
-  background: #ffffff;
-  border: 1px solid #eee7e4;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
   border-radius: 1.25rem;
-  box-shadow: 0 8px 28px rgba(50, 34, 20, 0.05);
+  box-shadow: 0 8px 28px rgba(31, 51, 44, 0.05);
   transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 0.28s ease, border-color 0.28s ease;
 }
 .ui-card:hover {
   transform: translateY(-3px);
-  border-color: #d2c4bb;
-  box-shadow: 0 18px 42px rgba(50, 34, 20, 0.1);
+  border-color: var(--color-line-strong);
+  box-shadow: var(--card-shadow-hover);
 }
 
 .ui-btn-primary {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #322214 0%, #4a3728 100%);
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
   color: #ffffff;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 0.22s ease, filter 0.22s ease;
 }
 .ui-btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(50, 34, 20, 0.28);
+  box-shadow: 0 12px 28px rgba(31, 51, 44, 0.28);
   filter: brightness(1.08);
 }
 .ui-btn-primary:active {
@@ -282,29 +353,64 @@ body {
 }
 
 .ui-input {
-  border: 1px solid #d2c4bb;
-  background: #fff8f5;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-canvas);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 .ui-input:focus {
   outline: none;
-  border-color: #322214;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(50, 34, 20, 0.1);
+  border-color: var(--color-brand);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 22%, transparent);
 }
 
 :where(a, button, input, select, textarea):focus-visible {
-  outline: 2px solid #8b6f56;
+  outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: #eadfd5;
-  color: #322214;
+  background: var(--color-tint);
+  color: var(--color-heading);
 }
 
 html {
   scroll-behavior: smooth;
+}
+
+/* Hero: soft dotted grid that fades out towards the edges. */
+.hero-grid {
+  background-image: radial-gradient(var(--color-line-strong) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at 60% 40%, black 10%, transparent 70%);
+}
+
+@keyframes gradientPan {
+  to { background-position: 200% center; }
+}
+.text-gradient {
+  background: linear-gradient(90deg, var(--color-heading), var(--color-brand), var(--color-accent), var(--color-heading));
+  background-size: 200% auto;
+  background-clip: text;
+  color: transparent;
+  animation: gradientPan 9s linear infinite;
+}
+
+/* Sections rise into place as they scroll into view, where supported. */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: fadeUp linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+.dialog-panel::backdrop {
+  background: rgba(8, 14, 12, 0.5);
+  backdrop-filter: blur(4px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -315,7 +421,10 @@ html {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }  .reveal {
+    animation: none !important;
   }
 }

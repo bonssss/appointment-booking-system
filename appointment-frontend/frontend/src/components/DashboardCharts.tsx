@@ -73,7 +73,7 @@ export function MiniSparkline({ points }: { points?: number[] }) {
       <polyline
         className="animate-draw"
         fill="none"
-        stroke="#8b6f56"
+        stroke="var(--color-brand)"
         strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -95,7 +95,7 @@ export function StatusDonutChart({ data }: { data: DonutSegment[] }) {
 
   if (total === 0) {
     return (
-      <div className="rounded-2xl bg-[#fcf8f5] px-4 py-6 text-center text-xs text-[#705a49]">
+      <div className="rounded-2xl bg-canvas px-4 py-6 text-center text-xs text-accent">
         No data to display yet.
       </div>
     );
@@ -127,7 +127,7 @@ export function StatusDonutChart({ data }: { data: DonutSegment[] }) {
           .map((segment) => `${segment.label}: ${segment.value}`)
           .join(", ")}
       >
-        <circle cx="39" cy="39" r={radius} fill="none" stroke="#f3ecea" strokeWidth="11" />
+        <circle cx="39" cy="39" r={radius} fill="none" stroke="var(--color-sunken)" strokeWidth="11" />
         {renderedSegments.map((segment) => (
           <circle
             key={segment.label}
@@ -151,7 +151,7 @@ export function StatusDonutChart({ data }: { data: DonutSegment[] }) {
               className="h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: segment.color }}
             />
-            <span className="text-[#4e453e]">
+            <span className="text-body">
               {segment.label} ({segment.value})
             </span>
           </li>
@@ -168,7 +168,7 @@ export function ActivityTrendChart({ data }: { data: TrendPoint[] }) {
 
   if (points.length === 0 || max === 0) {
     return (
-      <div className="mt-4 rounded-2xl bg-[#fcf8f5] px-4 py-5 text-center text-xs text-[#705a49]">
+      <div className="mt-4 rounded-2xl bg-canvas px-4 py-5 text-center text-xs text-accent">
         No activity to chart yet.
       </div>
     );
@@ -199,8 +199,8 @@ export function ActivityTrendChart({ data }: { data: TrendPoint[] }) {
       >
         <defs>
           <linearGradient id="activityArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#dec1ac" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#dec1ac" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--color-mint)" stopOpacity="0.4" />
+            <stop offset="100%" stopColor="var(--color-mint)" stopOpacity="0" />
           </linearGradient>
         </defs>
         <path d={areaPath} fill="url(#activityArea)" />
@@ -208,7 +208,7 @@ export function ActivityTrendChart({ data }: { data: TrendPoint[] }) {
           className="animate-draw"
           d={linePath}
           fill="none"
-          stroke="#8b6f56"
+          stroke="var(--color-brand)"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -219,7 +219,7 @@ export function ActivityTrendChart({ data }: { data: TrendPoint[] }) {
             cx={coords[coords.length - 1].x}
             cy={coords[coords.length - 1].y}
             r="7"
-            fill="#dec1ac"
+            fill="var(--color-mint)"
           />
         )}
         {coords.map((coord, index) => (
@@ -228,14 +228,14 @@ export function ActivityTrendChart({ data }: { data: TrendPoint[] }) {
             cx={coord.x}
             cy={coord.y}
             r="3"
-            fill="#fff8f5"
-            stroke="#322214"
+            fill="var(--color-canvas)"
+            stroke="var(--color-heading)"
             strokeWidth="1.5"
             className="transition-opacity duration-200 hover:opacity-60"
           />
         ))}
       </svg>
-      <p className="mt-1 text-[11px] text-[#80756d]">
+      <p className="mt-1 text-[11px] text-faint">
         {points[0].label} – {points[points.length - 1].label}
       </p>
     </div>

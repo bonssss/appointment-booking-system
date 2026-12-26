@@ -1,25 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AddToCalendar } from "@/components/AddToCalendar";
+import { AppointmentTimeline } from "@/components/AppointmentTimeline";
+import { DateStrip } from "@/components/DateStrip";
+import { UpNextCard } from "@/components/UpNextCard";
 import { humanizeStatus, StatusBadge } from "@/components/StatusBadge";
 import { useAuth } from "@/context/AuthContext";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, fetchAllPages } from "@/lib/api";
+import { formatDateTime, formatPrice, formatSlotTime } from "@/lib/format";
+import { useNow } from "@/lib/hooks";
+import { loginHref } from "@/lib/navigation";
 import type {
   AppointmentDto,
+  AvailabilitySummaryResponse,
   AvailableSlotDto,
   AvailableSlotsResponse,
   PagedResponse,
 } from "@/types/api";
 import { APPOINTMENT_STATUSES } from "@/types/api";
 
-const STATUS_TABS = ["", ...APPOINTMENT_STATUSES];
+const PAGE_SIZE = 10;
+/** Pending and confirmed visits still to come; everything else maps to an API filter. */
+const UPCOMING = "Upcoming";
+const STATUS_TABS = [UPCOMING, "", ...APPOINTMENT_STATUSES];
 
 export default function MyAppointmentsPage() {
   const { user, isLoading: authLoading } = useAuth();
-  const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
-  const [statusFilter, setStatusFilter] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState<{
+    key: string;
+    items: AppointmentDto[];
+    totalPages: number;
+  } | null>(null);
+  const [active, setActive] = useState<AppointmentDto[]>([]);
+  const [page, setPage] = useState(1);
+  const latestKey = useRef("");
+  const [openTimeline, setOpenTimeline] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState(UPCOMING);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -27,12 +45,12 @@ export default function MyAppointmentsPage() {
   const [rescheduleTarget, setRescheduleTarget] =
     useState<AppointmentDto | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
-  const [todayDate, setTodayDate] = useState("");
-  const [rescheduleSlots, setRescheduleSlots] = useState<AvailableSlotDto[]>(
-    []
-  );
-  const [loadingSlots, setLoadingSlots] = useState(false);
-  const [slotsError, setSlotsError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<AvailabilitySummaryResponse | null>(null);
+  const [slotResult, setSlotResult] = useState<{
+    key: string;
+    slots: AvailableSlotDto[];
+    error: string | null;
+  } | null>(null);
   const [selectedNewSlot, setSelectedNewSlot] =
     useState<AvailableSlotDto | null>(null);
   const [rescheduleReason, setRescheduleReason] = useState("");
@@ -42,70 +60,112 @@ export default function MyAppointmentsPage() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
 
-  const loadAppointments = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const qs = new URLSearchParams({ page: "1", pageSize: "20" });
-      if (statusFilter) qs.set("status", statusFilter);
-      const res = await apiFetch<PagedResponse<AppointmentDto>>(
-        `/api/v1/appointments/mine?${qs.toString()}`,
+  const userId = user?.id;
+  const showUpcoming = statusFilter === UPCOMING;
+  const apiStatus = showUpcoming ? "" : statusFilter;
+  const now = useNow();
+  const listKey = `page=${page}&pageSize=${PAGE_SIZE}${apiStatus ? `&status=${apiStatus}` : ""}`;
+
+  const loadAppointments = useCallback((): Promise<void> => {
+    if (!userId) return Promise.resolve();
+    return Promise.all([
+      apiFetch<PagedResponse<AppointmentDto>>(
+        `/api/v1/appointments/mine?${listKey}`,
         { auth: true }
-      );
-      setAppointments(res.items);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Failed to load appointments."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [user, statusFilter]);
-
-  useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    setTodayDate(today);
-    setRescheduleDate(today);
-  }, []);
-
-  useEffect(() => {
-    if (!authLoading && user) {
-      void loadAppointments();
-    } else if (!authLoading && !user) {
-      setLoading(false);
-    }
-  }, [authLoading, user, loadAppointments]);
-
-  useEffect(() => {
-    if (!rescheduleTarget || !rescheduleDate) return;
-    let active = true;
-    setSelectedNewSlot(null);
-    setLoadingSlots(true);
-    setSlotsError(null);
-    apiFetch<AvailableSlotsResponse>(
-      `/api/v1/providers/${rescheduleTarget.providerProfileId}/available-slots?serviceId=${rescheduleTarget.serviceId}&date=${rescheduleDate}`
-    )
-      .then((res) => {
-        if (active) setRescheduleSlots(res.slots);
+      ),
+      fetchAllPages<AppointmentDto>("/api/v1/appointments/mine?status=Pending", { auth: true }),
+      fetchAllPages<AppointmentDto>("/api/v1/appointments/mine?status=Confirmed", { auth: true }),
+    ])
+      .then(([res, pending, confirmed]) => {
+        setActive([...pending, ...confirmed]);
+        // Ignore a slow response for a filter or page the user has already left.
+        if (latestKey.current === listKey) {
+          setResult({ key: listKey, items: res.items, totalPages: Math.max(1, res.totalPages) });
+        }
       })
       .catch((err) => {
-        if (!active) return;
-        setRescheduleSlots([]);
-        setSlotsError(
-          err instanceof ApiError
-            ? err.message
-            : "Failed to load available times."
+        setError(
+          err instanceof ApiError ? err.message : "Failed to load appointments."
         );
-      })
-      .finally(() => {
-        if (active) setLoadingSlots(false);
+        setResult((prev) => ({ items: prev?.items ?? [], totalPages: prev?.totalPages ?? 1, key: listKey }));
       });
+  }, [userId, listKey]);
 
+  useEffect(() => {
+    latestKey.current = listKey;
+    void loadAppointments();
+  }, [listKey, loadAppointments]);
+
+  const loading = authLoading || result === null;
+  const refreshing = result !== null && result.key !== listKey;
+  const appointments = showUpcoming
+    ? active
+        .filter((apt) => new Date(apt.endAtUtc).getTime() > now)
+        .sort((a, b) => a.startAtUtc.localeCompare(b.startAtUtc))
+    : (result?.items ?? []);
+  const totalPages = showUpcoming ? 1 : (result?.totalPages ?? 1);
+
+  // Reschedule: per-day openings, then the times on the chosen day.
+  useEffect(() => {
+    if (!rescheduleTarget) return;
+    let current = true;
+    apiFetch<AvailabilitySummaryResponse>(
+      `/api/v1/providers/${rescheduleTarget.providerProfileId}/availability-summary?serviceId=${rescheduleTarget.serviceId}&days=21`
+    )
+      .then((res) => current && setSummary(res))
+      .catch((err) => {
+        if (!current) return;
+        setSlotResult({
+          key: "",
+          slots: [],
+          error: err instanceof ApiError ? err.message : "Failed to load available times.",
+        });
+      });
     return () => {
-      active = false;
+      current = false;
     };
-  }, [rescheduleTarget, rescheduleDate]);
+  }, [rescheduleTarget]);
+
+  const chosenDate =
+    rescheduleDate || summary?.nextAvailable?.startLocal.slice(0, 10) || summary?.days[0]?.date || "";
+  const slotKey =
+    rescheduleTarget && chosenDate
+      ? `/api/v1/providers/${rescheduleTarget.providerProfileId}/available-slots?serviceId=${rescheduleTarget.serviceId}&date=${chosenDate}`
+      : "";
+
+  useEffect(() => {
+    if (!slotKey) return;
+    let current = true;
+    apiFetch<AvailableSlotsResponse>(slotKey)
+      .then((res) => {
+        if (current) setSlotResult({ key: slotKey, slots: res.slots, error: null });
+      })
+      .catch((err) => {
+        if (!current) return;
+        setSlotResult({
+          key: slotKey,
+          slots: [],
+          error: err instanceof ApiError ? err.message : "Failed to load available times.",
+        });
+      });
+    return () => {
+      current = false;
+    };
+  }, [slotKey]);
+
+  const slotsError = slotResult?.key === slotKey ? slotResult.error : null;
+  const loadingSlots = slotResult?.key !== slotKey;
+  const rescheduleSlots = loadingSlots ? [] : (slotResult?.slots ?? []);
+
+  const openReschedule = (apt: AppointmentDto | null) => {
+    setRescheduleTarget(apt);
+    setRescheduleDate("");
+    setRescheduleReason("");
+    setSelectedNewSlot(null);
+    setSummary(null);
+    setSlotResult(null);
+    setReviewTarget(null);
+  };
 
   const handleCancel = async (id: number) => {
     if (!window.confirm("Cancel this appointment? This cannot be undone.")) {
@@ -144,9 +204,8 @@ export default function MyAppointmentsPage() {
           }),
         }
       );
-      setFeedback("Appointment rescheduled.");
-      setRescheduleTarget(null);
-      setRescheduleReason("");
+      setFeedback("New time requested. The provider will confirm it shortly.");
+      openReschedule(null);
       await loadAppointments();
     } catch (err) {
       setError(
@@ -174,6 +233,7 @@ export default function MyAppointmentsPage() {
       setReviewTarget(null);
       setComment("");
       setRating(5);
+      await loadAppointments();
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Failed to submit review."
@@ -183,13 +243,13 @@ export default function MyAppointmentsPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-lg rounded-3xl border border-[#eee7e4] bg-white p-10 text-center">
-        <h1 className="text-xl font-semibold text-[#322214]">
+      <div className="mx-auto max-w-lg rounded-3xl border border-line bg-surface p-10 text-center">
+        <h1 className="text-xl font-semibold text-heading">
           Sign in to view your appointments
         </h1>
         <Link
-          href="/login"
-          className="mt-5 inline-block rounded-full bg-[#322214] px-6 py-2.5 text-sm font-semibold text-white"
+          href={loginHref("/appointments")}
+          className="mt-5 inline-block rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white"
         >
           Sign In
         </Link>
@@ -199,22 +259,24 @@ export default function MyAppointmentsPage() {
 
   return (
     <div className="space-y-6 animate-fade-up">
-      <div className="landing-card-shadow flex flex-col justify-between gap-4 rounded-3xl border border-[#eee7e4] bg-white p-7 sm:flex-row sm:items-center">
+      <div className="landing-card-shadow flex flex-col justify-between gap-4 rounded-3xl border border-line bg-surface p-7 sm:flex-row sm:items-center">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#705a49]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-accent">
             Customer Dashboard
           </p>
-          <h1 className="mt-1 text-2xl font-semibold text-[#322214]">
+          <h1 className="mt-1 text-2xl font-semibold text-heading">
             My Appointments
           </h1>
         </div>
         <Link
           href="/providers"
-          className="rounded-full bg-[#322214] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#4a3728]"
+          className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
         >
           + Book New Appointment
         </Link>
       </div>
+
+      <UpNextCard appointments={active} />
 
       {/* Status Filter Tabs */}
       <div className="flex flex-wrap gap-2">
@@ -222,12 +284,15 @@ export default function MyAppointmentsPage() {
           <button
             key={tab || "All"}
             type="button"
-            onClick={() => setStatusFilter(tab)}
+            onClick={() => {
+              setStatusFilter(tab);
+              setPage(1);
+            }}
             aria-pressed={statusFilter === tab}
             className={`rounded-full px-4 py-1.5 text-xs font-semibold transition hover:shadow-sm ${
               statusFilter === tab
-                ? "bg-[#322214] text-white"
-                : "bg-white text-[#4e453e] border border-[#eee7e4] hover:bg-[#eadfd5]"
+                ? "bg-primary text-white"
+                : "bg-surface text-body border border-line hover:bg-tint"
             }`}
           >
             {tab ? humanizeStatus(tab) : "All"}
@@ -255,15 +320,15 @@ export default function MyAppointmentsPage() {
 
       {/* Reschedule Panel */}
       {rescheduleTarget && (
-        <div className="landing-card-shadow space-y-4 rounded-3xl border border-[#dec1ac] bg-white p-6">
+        <div className="landing-card-shadow space-y-4 rounded-3xl border border-mint bg-surface p-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-[#322214]">
+            <h2 className="text-lg font-semibold text-heading">
               Reschedule {rescheduleTarget.publicReference}
             </h2>
             <button
               type="button"
-              onClick={() => setRescheduleTarget(null)}
-              className="text-xs font-semibold text-[#705a49] hover:text-[#322214]"
+              onClick={() => openReschedule(null)}
+              className="text-xs font-semibold text-accent hover:text-heading"
             >
               Close
             </button>
@@ -272,23 +337,26 @@ export default function MyAppointmentsPage() {
             <div>
               <label
                 htmlFor="reschedule-date"
-                className="mb-1 block text-xs font-semibold text-[#705a49]"
+                className="mb-1 block text-xs font-semibold text-accent"
               >
                 New date
               </label>
               <input
                 id="reschedule-date"
                 type="date"
-                value={rescheduleDate}
-                min={todayDate}
-                onChange={(e) => setRescheduleDate(e.target.value)}
-                className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
+                value={chosenDate}
+                min={summary?.days[0]?.date}
+                onChange={(e) => {
+                  setRescheduleDate(e.target.value);
+                  setSelectedNewSlot(null);
+                }}
+                className="rounded-2xl border border-line-strong bg-canvas px-4 py-2 text-sm"
               />
             </div>
             <div className="min-w-[200px] flex-1">
               <label
                 htmlFor="reschedule-reason"
-                className="mb-1 block text-xs font-semibold text-[#705a49]"
+                className="mb-1 block text-xs font-semibold text-accent"
               >
                 Reason (optional)
               </label>
@@ -298,10 +366,25 @@ export default function MyAppointmentsPage() {
                 value={rescheduleReason}
                 onChange={(e) => setRescheduleReason(e.target.value)}
                 placeholder="Reason (optional)"
-                className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
+                className="w-full rounded-2xl border border-line-strong bg-canvas px-4 py-2 text-sm"
               />
             </div>
           </div>
+          {summary && (
+            <DateStrip
+              days={summary.days}
+              selected={chosenDate}
+              onSelect={(date) => {
+                setRescheduleDate(date);
+                setSelectedNewSlot(null);
+              }}
+            />
+          )}
+          {summary && (
+            <p className="text-xs text-accent">
+              Times are shown in the provider&apos;s time zone ({summary.timeZoneId.replace(/_/g, " ")}).
+            </p>
+          )}
           {slotsError && (
             <div
               role="alert"
@@ -310,7 +393,7 @@ export default function MyAppointmentsPage() {
               {slotsError}
             </div>
           )}
-          {loadingSlots ? (
+          {loadingSlots && !slotsError ? (
             <div
               aria-label="Loading available times"
               className="grid grid-cols-2 gap-2 sm:grid-cols-4"
@@ -318,13 +401,13 @@ export default function MyAppointmentsPage() {
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
-                  className="h-9 animate-pulse rounded-xl bg-[#f3ecea]"
+                  className="h-9 animate-pulse rounded-xl bg-sunken"
                 />
               ))}
             </div>
-          ) : rescheduleSlots.length === 0 ? (
-            <div className="rounded-2xl bg-[#f9f2ef] px-4 py-3 text-sm text-[#4e453e]">
-              No slots available on {rescheduleDate || "this date"}. Try another
+          ) : slotsError ? null : rescheduleSlots.length === 0 ? (
+            <div className="rounded-2xl bg-subtle px-4 py-3 text-sm text-body">
+              No slots available on {chosenDate || "this date"}. Try another
               date.
             </div>
           ) : (
@@ -341,14 +424,11 @@ export default function MyAppointmentsPage() {
                   aria-pressed={selectedNewSlot?.startAtUtc === s.startAtUtc}
                   className={`rounded-xl border px-3 py-2 text-xs font-semibold transition hover:shadow-lg ${
                     selectedNewSlot?.startAtUtc === s.startAtUtc
-                      ? "border-[#322214] bg-[#322214] text-white"
-                      : "border-[#d2c4bb] bg-[#fff8f5] text-[#322214]"
+                      ? "border-primary bg-primary text-white"
+                      : "border-line-strong bg-canvas text-heading"
                   }`}
                 >
-                  {new Date(s.startLocal).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {formatSlotTime(s.startLocal)}
                 </button>
               ))}
             </div>
@@ -357,7 +437,7 @@ export default function MyAppointmentsPage() {
             <button
               type="button"
               onClick={handleReschedule}
-              className="rounded-full bg-[#322214] px-6 py-2.5 text-sm font-semibold text-white"
+              className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white"
             >
               Confirm New Time
             </button>
@@ -367,15 +447,15 @@ export default function MyAppointmentsPage() {
 
       {/* Review Panel */}
       {reviewTarget && (
-        <div className="landing-card-shadow space-y-4 rounded-3xl border border-[#dec1ac] bg-white p-6">
+        <div className="landing-card-shadow space-y-4 rounded-3xl border border-mint bg-surface p-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-[#322214]">
+            <h2 className="text-lg font-semibold text-heading">
               Review {reviewTarget.providerDisplayName}
             </h2>
             <button
               type="button"
               onClick={() => setReviewTarget(null)}
-              className="text-xs font-semibold text-[#705a49]"
+              className="text-xs font-semibold text-accent"
             >
               Close
             </button>
@@ -394,8 +474,8 @@ export default function MyAppointmentsPage() {
                 aria-label={`${star} star${star === 1 ? "" : "s"}`}
                 className={`rounded-full px-3.5 py-1 text-sm font-semibold transition hover:shadow-sm ${
                   rating >= star
-                    ? "bg-[#322214] text-white"
-                    : "bg-[#f3ecea] text-[#4e453e]"
+                    ? "bg-primary text-white"
+                    : "bg-sunken text-body"
                 }`}
               >
                 {star} ★
@@ -404,7 +484,7 @@ export default function MyAppointmentsPage() {
           </div>
           <label
             htmlFor="review-comment"
-            className="block text-xs font-semibold text-[#705a49]"
+            className="block text-xs font-semibold text-accent"
           >
             Your review (optional)
           </label>
@@ -414,12 +494,12 @@ export default function MyAppointmentsPage() {
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Share your experience..."
-            className="w-full rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2.5 text-sm"
+            className="w-full rounded-2xl border border-line-strong bg-canvas px-4 py-2.5 text-sm"
           />
           <button
             type="button"
             onClick={handleSubmitReview}
-            className="rounded-full bg-[#322214] px-6 py-2.5 text-sm font-semibold text-white"
+            className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white"
           >
             Submit Review
           </button>
@@ -430,53 +510,63 @@ export default function MyAppointmentsPage() {
       {loading ? (
         <div className="space-y-3">
           {[1, 2].map((n) => (
-            <div key={n} className="h-28 animate-pulse rounded-3xl bg-white" />
+            <div key={n} className="h-28 animate-pulse rounded-3xl bg-surface" />
           ))}
         </div>
       ) : appointments.length === 0 ? (
-        <div className="rounded-3xl border border-[#eee7e4] bg-white p-10 text-center">
-          <p className="text-base font-semibold text-[#322214]">
-            No appointments found
+        <div className="rounded-3xl border border-line bg-surface p-10 text-center">
+          <p className="text-base font-semibold text-heading">
+            {showUpcoming ? "Nothing coming up" : "No appointments found"}
           </p>
-          <p className="mt-1 text-sm text-[#4e453e]">
-            Browse providers to schedule your first appointment.
+          <p className="mt-1 text-sm text-body">
+            {showUpcoming
+              ? "Browse providers to book your next visit."
+              : "Try another filter, or book a new appointment."}
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div aria-busy={refreshing} className={`space-y-4 transition-opacity ${refreshing ? "opacity-60" : ""}`}>
           {appointments.map((apt, index) => {
             const canModify =
               apt.status === "Pending" || apt.status === "Confirmed";
             return (
-              <div
+              <article
                 key={apt.id}
                 style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
-                className="landing-card-shadow animate-fade-up flex flex-col justify-between gap-4 rounded-3xl border border-[#eee7e4] bg-white p-6 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg md:flex-row md:items-center"
+                className="landing-card-shadow animate-fade-up rounded-3xl border border-line bg-surface p-6 transition-colors duration-300 hover:border-line-strong"
               >
+                <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#705a49]">
+                    <span className="text-xs font-bold uppercase tracking-wider text-accent">
                       {apt.publicReference}
                     </span>
                     <StatusBadge status={apt.status} />
                   </div>
-                  <h3 className="text-lg font-semibold text-[#1e1b1a]">
+                  <h3 className="text-lg font-semibold text-ink">
                     {apt.serviceNameSnapshot} · {apt.providerDisplayName}
                   </h3>
-                  <p className="text-sm text-[#4e453e]">
-                    {new Date(apt.startAtUtc).toLocaleString()} (
-                    {apt.durationMinutesSnapshot} min)
-                    {apt.priceSnapshot != null ? ` · $${apt.priceSnapshot}` : ""}
+                  <p className="text-sm text-body">
+                    {formatDateTime(apt.startAtUtc)} · {apt.durationMinutesSnapshot} min
+                    {apt.priceSnapshot != null ? ` · ${formatPrice(apt.priceSnapshot)}` : ""}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={openTimeline === apt.id}
+                    onClick={() => setOpenTimeline(openTimeline === apt.id ? null : apt.id)}
+                    className="rounded-full px-3 py-2 text-xs font-semibold text-accent transition hover:bg-sunken hover:text-heading"
+                  >
+                    {openTimeline === apt.id ? "Hide details" : "Details"}
+                  </button>
                   {canModify && (
                     <>
                       <button
                         type="button"
-                        onClick={() => setRescheduleTarget(apt)}
-                        className="rounded-full border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-xs font-semibold text-[#322214] hover:bg-[#eadfd5]"
+                        onClick={() => openReschedule(apt)}
+                        className="rounded-full border border-line-strong bg-canvas px-4 py-2 text-xs font-semibold text-heading hover:bg-tint"
                       >
                         Reschedule
                       </button>
@@ -489,20 +579,61 @@ export default function MyAppointmentsPage() {
                       </button>
                     </>
                   )}
-                  {apt.status === "Completed" && (
+                  {apt.status === "Completed" && apt.hasReview && (
+                    <span className="px-2 py-2 text-xs font-semibold text-accent">✓ Reviewed</span>
+                  )}
+                  {apt.status === "Completed" && !apt.hasReview && (
                     <button
                       type="button"
-                      onClick={() => setReviewTarget(apt)}
-                      className="rounded-full bg-[#322214] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4a3728]"
+                      onClick={() => {
+                        openReschedule(null);
+                        setReviewTarget(apt);
+                      }}
+                      className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
                     >
                       Leave Review
                     </button>
                   )}
                 </div>
-              </div>
+                </div>
+                {openTimeline === apt.id && (
+                  <div className="mt-5 space-y-5 border-t border-line pt-5">
+                    <AppointmentTimeline key={`${apt.id}-${apt.updatedAtUtc}`} appointmentId={apt.id} />
+                    {canModify && (
+                      <div className="flex flex-wrap gap-2">
+                        <AddToCalendar appointment={apt} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
             );
           })}
         </div>
+      )}
+
+      {totalPages > 1 && (
+        <nav aria-label="Pages" className="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+            className="rounded-full border border-line-strong bg-surface px-4 py-1.5 text-xs font-semibold text-heading disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span className="text-xs font-medium text-body">
+            Page {page} of {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages}
+            onClick={() => setPage(page + 1)}
+            className="rounded-full border border-line-strong bg-surface px-4 py-1.5 text-xs font-semibold text-heading disabled:opacity-40"
+          >
+            Next
+          </button>
+        </nav>
       )}
     </div>
   );

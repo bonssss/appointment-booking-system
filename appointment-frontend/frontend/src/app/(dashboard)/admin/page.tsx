@@ -10,9 +10,10 @@ import {
 } from "@/components/DashboardCharts";
 import { DashboardShell, type SidebarTab } from "@/components/DashboardShell";
 import { useAuth } from "@/context/AuthContext";
-import { apiFetch, ApiError } from "@/lib/api";
+import { Icon, type IconName } from "@/components/Icon";
+import { apiFetch, ApiError, fetchAllPages } from "@/lib/api";
+import { loginHref } from "@/lib/navigation";
 import type {
-  PagedResponse,
   ProviderProfileDto,
   ServiceCategoryDto,
   UserDto,
@@ -34,45 +35,47 @@ export default function AdminPortalPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
 
-  const loadAdminData = useCallback(async () => {
-    if (!user || user.role !== "Admin") return;
-    setDataLoading(true);
-    setError(null);
-    try {
-      const qs = search.trim()
-        ? `&search=${encodeURIComponent(search.trim())}`
-        : "";
-      const [usersRes, provRes, catsRes] = await Promise.all([
-        apiFetch<PagedResponse<UserDto>>(
-          `/api/v1/admin/users?page=1&pageSize=50${qs}`,
-          { auth: true }
-        ),
-        apiFetch<PagedResponse<ProviderProfileDto>>(
-          "/api/v1/admin/providers?page=1&pageSize=50",
-          { auth: true }
-        ),
-        apiFetch<ServiceCategoryDto[]>(
-          "/api/v1/service-categories?includeInactive=true",
-          { auth: true }
-        ),
-      ]);
-      setUsers(usersRes.items);
-      setProviders(provRes.items);
-      setCategories(catsRes);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Failed to load admin data."
-      );
-    } finally {
-      setDataLoading(false);
-    }
-  }, [user, search]);
+  const isAdmin = user?.role === "Admin";
+
+  const loadAdminData = useCallback((): Promise<void> => {
+    if (!isAdmin) return Promise.resolve();
+    // Load complete lists so totals are right and searching is instant.
+    return Promise.all([
+      fetchAllPages<UserDto>("/api/v1/admin/users", { auth: true }),
+      fetchAllPages<ProviderProfileDto>("/api/v1/admin/providers", { auth: true }),
+      apiFetch<ServiceCategoryDto[]>(
+        "/api/v1/service-categories?includeInactive=true",
+        { auth: true }
+      ),
+    ])
+      .then(([allUsers, allProviders, allCategories]) => {
+        setUsers(allUsers);
+        setProviders(allProviders);
+        setCategories(allCategories);
+      })
+      .catch((err) => {
+        setError(
+          err instanceof ApiError ? err.message : "Failed to load admin data."
+        );
+      })
+      .finally(() => setDataLoading(false));
+  }, [isAdmin]);
 
   useEffect(() => {
-    if (!authLoading && user?.role === "Admin") {
-      void loadAdminData();
-    }
-  }, [authLoading, user, loadAdminData]);
+    void loadAdminData();
+  }, [loadAdminData]);
+
+  // Search narrows the lists only; KPIs and charts always describe everything.
+  const query = search.trim().toLowerCase();
+  const matches = (...fields: (string | null | undefined)[]) =>
+    !query || fields.some((field) => field?.toLowerCase().includes(query));
+  const shownUsers = users.filter((u) => matches(u.name, u.email));
+  const shownProviders = providers
+    .filter((p) => matches(p.displayName, p.address, p.timeZoneId))
+    // Applications waiting for a decision come first.
+    .sort((a, b) => Number(a.isApproved) - Number(b.isApproved));
+  const shownCategories = categories.filter((c) => matches(c.name, c.description));
+  const awaitingApproval = providers.filter((p) => !p.isApproved).length;
 
   const handleRoleChange = async (userId: number, role: string) => {
     setError(null);
@@ -239,17 +242,17 @@ export default function AdminPortalPage() {
 
   if (!authLoading && (!user || user.role !== "Admin")) {
     return (
-      <div className="mx-auto max-w-lg rounded-3xl border border-[#eee7e4] bg-white p-10 text-center">
-        <h1 className="text-xl font-semibold text-[#322214]">
+      <div className="mx-auto max-w-lg rounded-3xl border border-line bg-surface p-10 text-center">
+        <h1 className="text-xl font-semibold text-heading">
           Admin access required
         </h1>
-        <p className="mt-2 text-sm text-[#4e453e]">
+        <p className="mt-2 text-sm text-body">
           Sign in with an Admin account to manage users, roles, provider
           approvals, and service categories.
         </p>
         <Link
-          href="/login"
-          className="mt-5 inline-block rounded-full bg-[#322214] px-6 py-2.5 text-sm font-semibold text-white"
+          href={loginHref("/admin")}
+          className="mt-5 inline-block rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white"
         >
           Sign In
         </Link>
@@ -258,10 +261,10 @@ export default function AdminPortalPage() {
   }
 
   const tabs: SidebarTab[] = [
-    { id: "overview", label: "Overview" },
-    { id: "users", label: "Users & Roles", badge: users.length },
-    { id: "providers", label: "Providers", badge: providers.length },
-    { id: "categories", label: "Categories", badge: categories.length },
+    { id: "overview", label: "Overview", icon: "grid" },
+    { id: "users", label: "Users & Roles", icon: "users", badge: users.length },
+    { id: "providers", label: "Providers", icon: "shield", badge: awaitingApproval },
+    { id: "categories", label: "Categories", icon: "briefcase", badge: categories.length },
   ];
 
   return (
@@ -273,7 +276,7 @@ export default function AdminPortalPage() {
       onTabChange={setActiveTab}
       searchValue={search}
       onSearchChange={setSearch}
-      searchPlaceholder="Search users by name or email..."
+      searchPlaceholder="Search users, providers, categories..."
       quickActionLabel="New Category"
       onQuickAction={() => setActiveTab("categories")}
       sidebarCardTitle="Role Governance"
@@ -307,11 +310,11 @@ export default function AdminPortalPage() {
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
-                  className="h-28 animate-pulse rounded-2xl border border-[#eee7e4] bg-white p-4"
+                  className="h-28 animate-pulse rounded-2xl border border-line bg-surface p-4"
                 >
-                  <div className="h-8 w-8 animate-pulse rounded-xl bg-[#f3ecea]" />
-                  <div className="mt-3 h-7 w-12 animate-pulse rounded bg-[#f3ecea]" />
-                  <div className="mt-2 h-3 w-20 animate-pulse rounded bg-[#f3ecea]" />
+                  <div className="h-8 w-8 animate-pulse rounded-xl bg-sunken" />
+                  <div className="mt-3 h-7 w-12 animate-pulse rounded bg-sunken" />
+                  <div className="mt-2 h-3 w-20 animate-pulse rounded bg-sunken" />
                 </div>
               ))}
             </div>
@@ -321,41 +324,41 @@ export default function AdminPortalPage() {
                 {
                   label: "Total Users",
                   value: users.length,
-                  icon: "👥",
+                  icon: "users" as IconName,
                   points: registrationTrend.map((point) => point.value),
                 },
                 {
                   label: "Providers",
                   value: providers.length,
-                  icon: "✦",
+                  icon: "briefcase" as IconName,
                   points: providerTrend.map((point) => point.value),
                 },
                 {
                   label: "Categories",
                   value: categories.length,
-                  icon: "▤",
+                  icon: "grid" as IconName,
                   points: [] as number[],
                 },
                 {
                   label: "Active Accounts",
                   value: users.filter((u) => u.isActive).length,
-                  icon: "✓",
+                  icon: "check" as IconName,
                   points: activeTrend.map((point) => point.value),
                 },
               ].map((kpi, index) => (
                 <div
                   key={kpi.label}
                   style={{ animationDelay: `${index * 60}ms` }}
-                  className="animate-fade-up flex items-end justify-between rounded-2xl border border-[#eee7e4] bg-white p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
+                  className="animate-fade-up flex items-end justify-between rounded-2xl border border-line bg-surface p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg"
                 >
                   <div>
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#f3ecea] text-xs text-[#705a49]">
-                      {kpi.icon}
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-sunken text-xs text-accent">
+                      <Icon name={kpi.icon} />
                     </span>
-                    <p className="mt-2.5 text-2xl font-bold text-[#322214]">
+                    <p className="mt-2.5 text-2xl font-bold text-heading">
                       {kpi.value}
                     </p>
-                    <p className="text-xs text-[#705a49]">{kpi.label}</p>
+                    <p className="text-xs text-accent">{kpi.label}</p>
                   </div>
                   <MiniSparkline points={kpi.points} />
                 </div>
@@ -365,36 +368,36 @@ export default function AdminPortalPage() {
 
           <div className="grid gap-5 xl:grid-cols-12">
             {/* Left 8 Columns: Users Quick Table */}
-            <div className="space-y-5 rounded-2xl border border-[#eee7e4] bg-white p-5 xl:col-span-8">
+            <div className="space-y-5 rounded-2xl border border-line bg-surface p-5 xl:col-span-8">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-[#322214]">
+                <h2 className="text-sm font-semibold text-heading">
                   Recent Users &amp; Role Assignment
                 </h2>
                 <button
                   type="button"
                   onClick={() => setActiveTab("users")}
-                  className="text-xs font-semibold text-[#705a49] hover:text-[#322214]"
+                  className="text-xs font-semibold text-accent hover:text-heading"
                 >
                   Manage all →
                 </button>
               </div>
               <div className="space-y-2.5">
-                {users.slice(0, 6).map((u, index) => (
+                {shownUsers.slice(0, 6).map((u, index) => (
                   <div
                     key={u.id}
                     style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
-                    className="animate-fade-up flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f3ecea] bg-[#fff8f5] px-4 py-2.5 text-xs"
+                    className="animate-fade-up flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-4 py-2.5 text-xs"
                   >
                     <div>
-                      <p className="font-semibold text-[#1e1b1a]">{u.name}</p>
-                      <p className="text-[#705a49]">{u.email}</p>
+                      <p className="font-semibold text-ink">{u.name}</p>
+                      <p className="text-accent">{u.email}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <select
                         aria-label={`Role for ${u.name}`}
                         value={u.role}
                         onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                        className="rounded-full border border-[#d2c4bb] bg-white px-3 py-1 font-semibold text-[#322214]"
+                        className="rounded-full border border-line-strong bg-surface px-3 py-1 font-semibold text-heading"
                       >
                         <option value="Customer">Customer</option>
                         <option value="Provider">Provider</option>
@@ -424,18 +427,18 @@ export default function AdminPortalPage() {
 
             {/* Right 4 Columns: Providers & Role Breakdown */}
             <div className="space-y-5 xl:col-span-4">
-              <div className="rounded-2xl border border-[#eee7e4] bg-white p-5">
-                <h3 className="text-sm font-semibold text-[#322214]">
+              <div className="rounded-2xl border border-line bg-surface p-5">
+                <h3 className="text-sm font-semibold text-heading">
                   Provider Approvals
                 </h3>
                 <div className="mt-3 space-y-2">
-                  {providers.slice(0, 4).map((p, index) => (
+                  {shownProviders.slice(0, 4).map((p, index) => (
                     <div
                       key={p.id}
                       style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
-                      className="animate-fade-up flex items-center justify-between rounded-xl bg-[#fcf8f5] px-3 py-2 text-xs"
+                      className="animate-fade-up flex items-center justify-between rounded-xl bg-canvas px-3 py-2 text-xs"
                     >
-                      <span className="font-semibold text-[#1e1b1a]">
+                      <span className="font-semibold text-ink">
                         {p.displayName}
                       </span>
                       <button
@@ -448,7 +451,7 @@ export default function AdminPortalPage() {
                         }
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition hover:shadow-sm ${
                           p.isApproved
-                            ? "bg-[#eadfd5] text-[#322214]"
+                            ? "bg-tint text-heading"
                             : "bg-amber-100 text-amber-800"
                         }`}
                       >
@@ -457,13 +460,13 @@ export default function AdminPortalPage() {
                     </div>
                   ))}
                   {providers.length === 0 && (
-                    <p className="text-xs text-[#705a49]">No providers yet.</p>
+                    <p className="text-xs text-accent">No providers yet.</p>
                   )}
                 </div>
               </div>
 
-              <div className="space-y-4 rounded-2xl border border-[#eee7e4] bg-white p-5">
-                <h3 className="text-sm font-semibold text-[#322214]">
+              <div className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+                <h3 className="text-sm font-semibold text-heading">
                   Platform Roles
                 </h3>
                 <StatusDonutChart
@@ -471,14 +474,14 @@ export default function AdminPortalPage() {
                     {
                       label: "Customers",
                       value: customerUsers,
-                      color: "#8b6f56",
+                      color: "var(--color-brand)",
                     },
                     {
                       label: "Providers",
                       value: providerUsers,
-                      color: "#dec1ac",
+                      color: "var(--color-mint)",
                     },
-                    { label: "Admins", value: adminUsers, color: "#322214" },
+                    { label: "Admins", value: adminUsers, color: "var(--color-heading)" },
                   ]}
                 />
                 <ActivityTrendChart data={registrationTrend} />
@@ -489,24 +492,24 @@ export default function AdminPortalPage() {
       )}
 
       {activeTab === "users" && (
-        <div className="space-y-2.5 rounded-2xl border border-[#eee7e4] bg-white p-6">
-          <h2 className="text-lg font-semibold text-[#322214]">
+        <div className="space-y-2.5 rounded-2xl border border-line bg-surface p-6">
+          <h2 className="text-lg font-semibold text-heading">
             All Users &amp; Roles
           </h2>
-          {users.map((u, index) => (
+          {shownUsers.map((u, index) => (
             <div
               key={u.id}
               style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
-              className="animate-fade-up flex flex-col justify-between gap-3 rounded-2xl border border-[#eee7e4] bg-[#fff8f5] p-4 transition-all duration-300 hover:shadow-lg sm:flex-row sm:items-center"
+              className="animate-fade-up flex flex-col justify-between gap-3 rounded-2xl border border-line bg-canvas p-4 transition-all duration-300 hover:shadow-lg sm:flex-row sm:items-center"
             >
               <div>
-                <p className="font-semibold text-[#1e1b1a]">
+                <p className="font-semibold text-ink">
                   {u.name}{" "}
-                  <span className="text-xs font-normal text-[#705a49]">
+                  <span className="text-xs font-normal text-accent">
                     ({u.email})
                   </span>
                 </p>
-                <p className="text-xs text-[#4e453e]">
+                <p className="text-xs text-body">
                   Status: {u.isActive ? "Active" : "Suspended"}
                 </p>
               </div>
@@ -515,7 +518,7 @@ export default function AdminPortalPage() {
                   aria-label={`Role for ${u.name}`}
                   value={u.role}
                   onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                  className="rounded-full border border-[#d2c4bb] bg-white px-3 py-1.5 text-xs font-semibold text-[#322214]"
+                  className="rounded-full border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-heading"
                 >
                   <option value="Customer">Customer</option>
                   <option value="Provider">Provider</option>
@@ -528,7 +531,7 @@ export default function AdminPortalPage() {
                   className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-lg ${
                     u.isActive
                       ? "border border-red-200 bg-red-50 text-red-700"
-                      : "bg-[#322214] text-white"
+                      : "bg-primary text-white"
                   }`}
                 >
                   {u.isActive ? "Suspend" : "Activate"}
@@ -540,19 +543,19 @@ export default function AdminPortalPage() {
       )}
 
       {activeTab === "providers" && (
-        <div className="space-y-2.5 rounded-2xl border border-[#eee7e4] bg-white p-6">
-          <h2 className="text-lg font-semibold text-[#322214]">
+        <div className="space-y-2.5 rounded-2xl border border-line bg-surface p-6">
+          <h2 className="text-lg font-semibold text-heading">
             Provider Approvals
           </h2>
-          {providers.map((p, index) => (
+          {shownProviders.map((p, index) => (
             <div
               key={p.id}
               style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
-              className="animate-fade-up flex items-center justify-between gap-3 rounded-2xl border border-[#eee7e4] bg-[#fff8f5] p-4 transition-all duration-300 hover:shadow-lg"
+              className="animate-fade-up flex items-center justify-between gap-3 rounded-2xl border border-line bg-canvas p-4 transition-all duration-300 hover:shadow-lg"
             >
               <div>
-                <p className="font-semibold text-[#1e1b1a]">{p.displayName}</p>
-                <p className="text-xs text-[#705a49]">{p.timeZoneId}</p>
+                <p className="font-semibold text-ink">{p.displayName}</p>
+                <p className="text-xs text-accent">{p.timeZoneId}</p>
               </div>
               <button
                 type="button"
@@ -565,7 +568,7 @@ export default function AdminPortalPage() {
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-lg ${
                   p.isApproved
                     ? "border border-amber-300 bg-amber-50 text-amber-800"
-                    : "bg-[#322214] text-white"
+                    : "bg-primary text-white"
                 }`}
               >
                 {p.isApproved ? "Suspend" : "Approve"}
@@ -576,8 +579,8 @@ export default function AdminPortalPage() {
       )}
 
       {activeTab === "categories" && (
-        <div className="space-y-4 rounded-2xl border border-[#eee7e4] bg-white p-6">
-          <h2 className="text-lg font-semibold text-[#322214]">
+        <div className="space-y-4 rounded-2xl border border-line bg-surface p-6">
+          <h2 className="text-lg font-semibold text-heading">
             Service Categories
           </h2>
           <form onSubmit={handleCreateCategory} className="grid gap-3 sm:grid-cols-3">
@@ -587,34 +590,34 @@ export default function AdminPortalPage() {
               value={catName}
               onChange={(e) => setCatName(e.target.value)}
               placeholder="Category Name"
-              className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
+              className="rounded-2xl border border-line-strong bg-canvas px-4 py-2 text-sm"
             />
             <input
               aria-label="Category description (optional)"
               value={catDesc}
               onChange={(e) => setCatDesc(e.target.value)}
               placeholder="Description (optional)"
-              className="rounded-2xl border border-[#d2c4bb] bg-[#fff8f5] px-4 py-2 text-sm"
+              className="rounded-2xl border border-line-strong bg-canvas px-4 py-2 text-sm"
             />
             <button
               type="submit"
-              className="rounded-full bg-[#322214] px-5 py-2 text-xs font-semibold text-white"
+              className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-white"
             >
               Add Category
             </button>
           </form>
 
           <div className="space-y-2">
-            {categories.map((c, index) => (
+            {shownCategories.map((c, index) => (
               <div
                 key={c.id}
                 style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
-                className="animate-fade-up flex items-center justify-between rounded-xl bg-[#fff8f5] px-4 py-2.5 text-xs"
+                className="animate-fade-up flex items-center justify-between rounded-xl bg-canvas px-4 py-2.5 text-xs"
               >
-                <span className="font-semibold text-[#1e1b1a]">
+                <span className="font-semibold text-ink">
                   {c.name}{" "}
                   {!c.isActive && (
-                    <span className="text-[#705a49]">(Inactive)</span>
+                    <span className="text-accent">(Inactive)</span>
                   )}
                 </span>
                 {c.isActive && (

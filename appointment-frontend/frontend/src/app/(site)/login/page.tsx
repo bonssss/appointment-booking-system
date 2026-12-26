@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthSplitLayout } from "@/components/AuthSplitLayout";
 import { GoogleSignInPanel } from "@/components/GoogleSignInPanel";
 import { GoogleRoleModal } from "@/components/GoogleRoleModal";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/lib/api";
+import { postLoginPath } from "@/lib/navigation";
 
 export default function LoginPage() {
   const { login, loginWithGoogle, completeGoogleRole, sessionEpoch } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const next = searchParams.get("next");
+  const justRegistered = searchParams.has("registered");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,13 +33,7 @@ export default function LoginPage() {
       setEmail("");
       setPassword("");
       setShowPassword(false);
-      if (user.role === "Admin") {
-        router.push("/admin");
-      } else if (user.role === "Provider") {
-        router.push("/provider");
-      } else {
-        router.push("/providers");
-      }
+      router.push(postLoginPath(user.role));
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Failed to sign in. Try again."
@@ -45,11 +43,7 @@ export default function LoginPage() {
     }
   };
 
-  const redirectForRole = (role: string) => {
-    if (role === "Admin") router.push("/admin");
-    else if (role === "Provider") router.push("/provider");
-    else router.push("/providers");
-  };
+  const redirectForRole = (role: string) => router.push(postLoginPath(role));
 
   const handleGoogleCredential = async (idToken: string) => {
     setError(null);
@@ -96,16 +90,24 @@ export default function LoginPage() {
       reverse
     >
       <div className="mx-auto w-full max-w-sm">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#705a49]">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-accent">
           Sign In
         </p>
-        <h1 className="mt-1.5 text-2xl font-semibold text-[#322214]">
+        <h1 className="mt-1.5 text-2xl font-semibold text-heading">
           Access your account
         </h1>
-        <p className="mt-1 text-sm text-[#4e453e]">
+        <p className="mt-1 text-sm text-body">
           Enter your credentials to continue to Appointly.
         </p>
 
+        {justRegistered && !error && (
+          <div
+            role="status"
+            className="mt-4 animate-fade-up rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          >
+            Account created. Sign in to continue.
+          </div>
+        )}
         {error && (
           <div
             role="alert"
@@ -124,7 +126,7 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="login-email"
-              className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+              className="block text-xs font-semibold uppercase tracking-wider text-body"
             >
               Email
             </label>
@@ -137,7 +139,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-[#1e1b1a]"
+              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-ink"
             />
           </div>
 
@@ -145,14 +147,14 @@ export default function LoginPage() {
             <div className="flex items-center justify-between">
               <label
                 htmlFor="login-password"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#4e453e]"
+                className="block text-xs font-semibold uppercase tracking-wider text-body"
               >
                 Password
               </label>
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
-                className="text-xs font-semibold text-[#705a49] hover:text-[#322214]"
+                className="text-xs font-semibold text-accent hover:text-heading"
               >
                 {showPassword ? "Hide" : "Show"}
               </button>
@@ -166,7 +168,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-[#1e1b1a]"
+              className="ui-input mt-1.5 w-full rounded-2xl px-4 py-2.5 text-sm text-ink"
             />
           </div>
 
@@ -184,11 +186,11 @@ export default function LoginPage() {
           disabled={submitting}
         />
 
-        <p className="mt-6 text-center text-sm text-[#4e453e]">
+        <p className="mt-6 text-center text-sm text-body">
           Don&apos;t have an account?{" "}
           <Link
-            href="/register"
-            className="font-semibold text-[#322214] underline decoration-[#dec1ac] underline-offset-4 hover:decoration-[#322214]"
+            href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"}
+            className="font-semibold text-heading underline decoration-mint underline-offset-4 hover:decoration-heading"
           >
             Get started for free
           </Link>

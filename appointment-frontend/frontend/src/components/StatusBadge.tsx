@@ -1,7 +1,7 @@
 const STATUS_STYLES: Record<string, { label: string; style: string }> = {
-  Pending: { label: "Pending", style: "bg-[#eadfd5] text-[#322214]" },
+  Pending: { label: "Pending", style: "bg-tint text-heading" },
   Confirmed: { label: "Confirmed", style: "bg-emerald-100 text-emerald-800" },
-  Completed: { label: "Completed", style: "bg-[#322214] text-white" },
+  Completed: { label: "Completed", style: "bg-primary text-white" },
   Rejected: { label: "Rejected", style: "bg-red-100 text-red-800" },
   Rescheduled: { label: "Rescheduled", style: "bg-indigo-100 text-indigo-800" },
   CancelledByCustomer: {
@@ -30,9 +30,9 @@ export function humanizeStatus(status: string): string {
 
 const ACTIVE_STATUSES = new Set(["Pending", "Confirmed"]);
 const DOT_COLORS: Record<string, string> = {
-  Pending: "bg-[#8b6f56]",
+  Pending: "bg-brand",
   Confirmed: "bg-emerald-600",
-  Completed: "bg-[#dec1ac]",
+  Completed: "bg-mint",
   Rejected: "bg-red-500",
   Rescheduled: "bg-indigo-500",
   CancelledByCustomer: "bg-slate-500",
@@ -42,8 +42,8 @@ const DOT_COLORS: Record<string, string> = {
 };
 
 export function StatusBadge({ status }: { status: string }) {
-  const style = STATUS_STYLES[status]?.style ?? "bg-[#f3ecea] text-[#4e453e]";
-  const dot = DOT_COLORS[status] ?? "bg-[#8b6f56]";
+  const style = STATUS_STYLES[status]?.style ?? "bg-sunken text-body";
+  const dot = DOT_COLORS[status] ?? "bg-brand";
   const isActive = ACTIVE_STATUSES.has(status);
   return (
     <span

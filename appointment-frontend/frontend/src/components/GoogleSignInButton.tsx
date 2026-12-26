@@ -62,8 +62,13 @@ export function GoogleSignInButton({
   const containerRef = useRef<HTMLDivElement>(null);
   const callbackRef = useRef(onCredential);
   const errorRef = useRef(onError);
-  callbackRef.current = onCredential;
-  errorRef.current = onError;
+
+  // Google keeps the first callback it is given, so route it through a ref that
+  // always points at the latest handler.
+  useEffect(() => {
+    callbackRef.current = onCredential;
+    errorRef.current = onError;
+  });
 
   useEffect(() => {
     if (!clientId) return;
@@ -110,7 +115,7 @@ export function GoogleSignInButton({
     >
       <div
         data-gis-skeleton
-        className="h-11 w-full max-w-[320px] animate-pulse rounded-full bg-[#f3ecea]"
+        className="h-11 w-full max-w-[320px] animate-pulse rounded-full bg-sunken"
       />
     </div>
   );
