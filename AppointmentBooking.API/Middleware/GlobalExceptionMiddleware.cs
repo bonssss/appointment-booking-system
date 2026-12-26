@@ -53,6 +53,10 @@ namespace AppointmentBooking.API.Middleware
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Unhandled exception processing {Method} {Path}", context.Request.Method, context.Request.Path);
+                if (ex is PostgresException { SqlState: PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.UndefinedTable })
+                {
+                    _logger.LogError("The database is missing an update. Run the scripts in the Database folder in order; they are safe to run again.");
+                }
 
                 context.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 context.Response.ContentType = "application/problem+json";

@@ -1,4 +1,5 @@
 using AppointmentBooking.API.DTOS.Services;
+using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Services.CatalogServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -31,7 +32,12 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> CreateCategory([FromBody] CreateCategoryRequest request)
         {
-            var (category, error, statusCode) = await _catalogService.CreateCategoryAsync(request);
+            if (!User.TryGetUserId(out var adminUserId))
+            {
+                return Unauthorized();
+            }
+
+            var (category, error, statusCode) = await _catalogService.CreateCategoryAsync(adminUserId, request);
             if (category is null)
             {
                 return Problem(detail: error, statusCode: statusCode);
@@ -46,7 +52,12 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> UpdateCategory(int id, [FromBody] UpdateCategoryRequest request)
         {
-            var (category, error, statusCode) = await _catalogService.UpdateCategoryAsync(id, request);
+            if (!User.TryGetUserId(out var adminUserId))
+            {
+                return Unauthorized();
+            }
+
+            var (category, error, statusCode) = await _catalogService.UpdateCategoryAsync(adminUserId, id, request);
             if (category is null)
             {
                 return Problem(detail: error, statusCode: statusCode);
@@ -61,7 +72,12 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> DeleteCategory(int id)
         {
-            var (success, error, statusCode) = await _catalogService.DeleteCategoryAsync(id);
+            if (!User.TryGetUserId(out var adminUserId))
+            {
+                return Unauthorized();
+            }
+
+            var (success, error, statusCode) = await _catalogService.DeleteCategoryAsync(adminUserId, id);
             return success ? NoContent() : Problem(detail: error, statusCode: statusCode);
         }
     }

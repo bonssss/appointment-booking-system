@@ -47,6 +47,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
             var dataSql = $"""
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
                        p.phone_number AS PhoneNumber, p.photo_url AS PhotoUrl, p.address, p.time_zone_id AS TimeZoneId,
+                       p.buffer_minutes AS BufferMinutes, p.cancellation_notice_hours AS CancellationNoticeHours,
                        p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
                        (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
                         WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,
@@ -81,6 +82,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
             const string sql = """
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
                        p.phone_number AS PhoneNumber, p.photo_url AS PhotoUrl, p.address, p.time_zone_id AS TimeZoneId,
+                       p.buffer_minutes AS BufferMinutes, p.cancellation_notice_hours AS CancellationNoticeHours,
                        p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
                        (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
                         WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,
@@ -113,10 +115,11 @@ namespace AppointmentBooking.API.Services.ProviderServices
 
             var now = DateTime.UtcNow;
             const string insertSql = """
-                INSERT INTO provider_profiles (user_id, display_name, description, phone_number, address, time_zone_id, is_approved, created_at_utc, updated_at_utc)
-                VALUES (@UserId, @DisplayName, @Description, @PhoneNumber, @Address, @TimeZoneId, FALSE, @Now, @Now)
+                INSERT INTO provider_profiles (user_id, display_name, description, phone_number, address, time_zone_id, buffer_minutes, cancellation_notice_hours, is_approved, created_at_utc, updated_at_utc)
+                VALUES (@UserId, @DisplayName, @Description, @PhoneNumber, @Address, @TimeZoneId, COALESCE(@BufferMinutes, 0), COALESCE(@CancellationNoticeHours, 0), FALSE, @Now, @Now)
                 RETURNING id, user_id AS UserId, display_name AS DisplayName, description,
                           phone_number AS PhoneNumber, photo_url AS PhotoUrl, address, time_zone_id AS TimeZoneId,
+                          buffer_minutes AS BufferMinutes, cancellation_notice_hours AS CancellationNoticeHours,
                           is_approved AS IsApproved, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 
@@ -128,6 +131,8 @@ namespace AppointmentBooking.API.Services.ProviderServices
                 PhoneNumber = request.PhoneNumber?.Trim(),
                 Address = request.Address?.Trim(),
                 TimeZoneId = request.TimeZoneId.Trim(),
+                request.BufferMinutes,
+                request.CancellationNoticeHours,
                 Now = now
             });
 
@@ -150,10 +155,13 @@ namespace AppointmentBooking.API.Services.ProviderServices
                     phone_number = @PhoneNumber,
                     address = @Address,
                     time_zone_id = @TimeZoneId,
+                    buffer_minutes = COALESCE(@BufferMinutes, buffer_minutes),
+                    cancellation_notice_hours = COALESCE(@CancellationNoticeHours, cancellation_notice_hours),
                     updated_at_utc = @Now
                 WHERE user_id = @UserId
                 RETURNING id, user_id AS UserId, display_name AS DisplayName, description,
                           phone_number AS PhoneNumber, photo_url AS PhotoUrl, address, time_zone_id AS TimeZoneId,
+                          buffer_minutes AS BufferMinutes, cancellation_notice_hours AS CancellationNoticeHours,
                           is_approved AS IsApproved, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 
@@ -165,6 +173,8 @@ namespace AppointmentBooking.API.Services.ProviderServices
                 PhoneNumber = request.PhoneNumber?.Trim(),
                 Address = request.Address?.Trim(),
                 TimeZoneId = request.TimeZoneId.Trim(),
+                request.BufferMinutes,
+                request.CancellationNoticeHours,
                 Now = DateTime.UtcNow
             });
 
@@ -183,6 +193,7 @@ namespace AppointmentBooking.API.Services.ProviderServices
             const string sql = """
                 SELECT p.id, p.user_id AS UserId, p.display_name AS DisplayName, p.description,
                        p.phone_number AS PhoneNumber, p.photo_url AS PhotoUrl, p.address, p.time_zone_id AS TimeZoneId,
+                       p.buffer_minutes AS BufferMinutes, p.cancellation_notice_hours AS CancellationNoticeHours,
                        p.is_approved AS IsApproved, p.created_at_utc AS CreatedAtUtc, p.updated_at_utc AS UpdatedAtUtc,
                        (SELECT COALESCE(ROUND(AVG(r.rating), 2), 0)::double precision FROM reviews r
                         WHERE r.provider_profile_id = p.id AND r.is_visible = TRUE) AS AverageRating,

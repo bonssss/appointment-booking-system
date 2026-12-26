@@ -2,6 +2,7 @@ using AppointmentBooking.API.DTOS.Admin;
 using AppointmentBooking.API.DTOS.Auth;
 using AppointmentBooking.API.DTOS.Common;
 using AppointmentBooking.API.DTOS.Providers;
+using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Services.AdminServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -37,7 +38,12 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> UpdateUserRole(int id, [FromBody] UpdateUserRoleRequest request)
         {
-            var (user, error, statusCode) = await _adminService.UpdateUserRoleAsync(id, request.Role);
+            if (!User.TryGetUserId(out var adminUserId))
+            {
+                return Unauthorized();
+            }
+
+            var (user, error, statusCode) = await _adminService.UpdateUserRoleAsync(adminUserId, id, request.Role);
             return user is null ? Problem(detail: error, statusCode: statusCode) : Ok(user);
         }
 
@@ -46,7 +52,12 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> UpdateUserStatus(int id, [FromBody] UpdateUserStatusRequest request)
         {
-            var (user, error, statusCode) = await _adminService.UpdateUserStatusAsync(id, request.IsActive);
+            if (!User.TryGetUserId(out var adminUserId))
+            {
+                return Unauthorized();
+            }
+
+            var (user, error, statusCode) = await _adminService.UpdateUserStatusAsync(adminUserId, id, request.IsActive);
             return user is null ? Problem(detail: error, statusCode: statusCode) : Ok(user);
         }
 
@@ -62,8 +73,45 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> UpdateProviderApproval(int id, [FromBody] UpdateProviderApprovalRequest request)
         {
-            var (provider, error, statusCode) = await _adminService.UpdateProviderApprovalAsync(id, request.IsApproved);
+            if (!User.TryGetUserId(out var adminUserId))
+            {
+                return Unauthorized();
+            }
+
+            var (provider, error, statusCode) = await _adminService.UpdateProviderApprovalAsync(adminUserId, id, request.IsApproved);
             return provider is null ? Problem(detail: error, statusCode: statusCode) : Ok(provider);
+        }
+
+        [HttpGet("reviews")]
+        [ProducesResponseType(typeof(PagedResponse<AdminReviewDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetReviews(
+            [FromQuery] string? search,
+            [FromQuery] bool? isVisible,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20)
+        {
+            return Ok(await _adminService.GetReviewsAsync(search, isVisible, page, pageSize));
+        }
+
+        [HttpPatch("reviews/{id:int}/visibility")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> UpdateReviewVisibility(int id, [FromBody] UpdateReviewVisibilityRequest request)
+        {
+            if (!User.TryGetUserId(out var adminUserId))
+            {
+                return Unauthorized();
+            }
+
+            var (success, error, statusCode) = await _adminService.UpdateReviewVisibilityAsync(adminUserId, id, request.IsVisible, request.Reason);
+            return success ? NoContent() : Problem(detail: error, statusCode: statusCode);
+        }
+
+        [HttpGet("audit-log")]
+        [ProducesResponseType(typeof(PagedResponse<AuditEntryDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAuditLog([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        {
+            return Ok(await _adminService.GetAuditLogAsync(page, pageSize));
         }
     }
 }

@@ -16,6 +16,7 @@ using AppointmentBooking.API.Services.NotificationServices;
 using AppointmentBooking.API.Services.ProviderServices;
 using AppointmentBooking.API.Services.ReviewServices;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -53,7 +54,11 @@ builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
-builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+// Emails are queued and sent in the background; the queue is one shared instance.
+builder.Services.AddSingleton<IEmailSender, SmtpEmailService>();
+builder.Services.AddSingleton<EmailQueue>();
+builder.Services.AddSingleton<IEmailService>(services => services.GetRequiredService<EmailQueue>());
+builder.Services.AddHostedService(services => services.GetRequiredService<EmailQueue>());
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddHostedService<AppointmentReminderService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
@@ -144,7 +149,24 @@ builder.Services.AddSwaggerGen(options =>
     options.OperationFilter<BearerSecurityOperationFilter>();
 });
 
+// Behind a proxy or load balancer every request seems to come from the proxy, so all visitors
+// would share one rate limit. Set this to the number of proxies in front of the API to use the
+// address they report. Leave it at 0 without a proxy: anyone could fake the header.
+var proxyCount = builder.Configuration.GetValue("ReverseProxy:Count", 0);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = Math.Max(1, proxyCount);
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 var app = builder.Build();
+
+if (proxyCount > 0)
+{
+    app.UseForwardedHeaders();
+}
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
@@ -171,3 +193,6 @@ app.MapHealthChecks("/health");
 app.MapControllers();
 
 app.Run();
+
+// Lets the test project start the API.
+public partial class Program;

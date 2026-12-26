@@ -14,18 +14,18 @@ namespace AppointmentBooking.API.Services.AuthServices
         private static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(1);
 
         private readonly DapperContext _context;
-        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly IEmailService _emailService;
         private readonly IConfiguration _configuration;
         private readonly ILogger<PasswordResetService> _logger;
 
         public PasswordResetService(
             DapperContext context,
-            IServiceScopeFactory scopeFactory,
+            IEmailService emailService,
             IConfiguration configuration,
             ILogger<PasswordResetService> logger)
         {
             _context = context;
-            _scopeFactory = scopeFactory;
+            _emailService = emailService;
             _configuration = configuration;
             _logger = logger;
         }
@@ -39,7 +39,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             }
 
             // The account lookup also runs in the background, so response time cannot reveal who has an account.
-            RunInBackground(() => SendLinkAsync(email.Trim().ToLowerInvariant()), "send a password reset link");
+            _ = SendLinkInBackgroundAsync(email.Trim().ToLowerInvariant());
             return (null, StatusCodes.Status202Accepted);
         }
 
@@ -84,7 +84,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                 """, new { password = BCrypt.Net.BCrypt.HashPassword(newPassword), now, user.Id }, transaction);
             transaction.Commit();
 
-            RunInBackground(() => SendAsync(user, new AppointmentEmailInfo
+            await SendAsync(user, new AppointmentEmailInfo
             {
                 Subject = "Your Appointly password was changed",
                 Headline = "Your password was changed",
@@ -94,7 +94,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                 ActionLabel = "Sign in",
                 ActionUrl = $"{FrontendUrl}/login",
                 FooterNote = $"Wasn't you? Reset your password right away at {FrontendUrl}/forgot-password."
-            }), "send a password change notice");
+            });
 
             return (null, StatusCodes.Status204NoContent);
         }
@@ -159,24 +159,22 @@ namespace AppointmentBooking.API.Services.AuthServices
             });
         }
 
-        private async Task SendAsync(UserRow user, AppointmentEmailInfo info)
+        private Task SendAsync(UserRow user, AppointmentEmailInfo info)
         {
             info.RecipientName = user.Name;
             var (plainText, html) = EmailTemplateBuilder.Build(info);
-            using var scope = _scopeFactory.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<IEmailService>()
-                .SendEmailAsync(user.Email, info.Subject, plainText, html);
+            return _emailService.SendEmailAsync(user.Email, info.Subject, plainText, html);
         }
 
-        private void RunInBackground(Func<Task> work, string description) => _ = Task.Run(async () =>
+        private Task SendLinkInBackgroundAsync(string email) => Task.Run(async () =>
         {
             try
             {
-                await work();
+                await SendLinkAsync(email);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to {Description}.", description);
+                _logger.LogError(ex, "Failed to send a password reset link.");
             }
         });
 
