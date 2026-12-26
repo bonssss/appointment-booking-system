@@ -80,8 +80,10 @@ namespace AppointmentBooking.API.DTOS.Appointments
         public string PublicReference { get; set; } = string.Empty;
         public int CustomerUserId { get; set; }
         public string CustomerName { get; set; } = string.Empty;
+        public string? CustomerPhotoUrl { get; set; }
         public int ProviderProfileId { get; set; }
         public string ProviderDisplayName { get; set; } = string.Empty;
+        public string? ProviderPhotoUrl { get; set; }
         public int ServiceId { get; set; }
         public string ServiceNameSnapshot { get; set; } = string.Empty;
         public int DurationMinutesSnapshot { get; set; }

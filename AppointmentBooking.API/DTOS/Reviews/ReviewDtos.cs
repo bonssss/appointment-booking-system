@@ -18,6 +18,7 @@ namespace AppointmentBooking.API.DTOS.Reviews
         public int AppointmentId { get; set; }
         public int CustomerUserId { get; set; }
         public string CustomerName { get; set; } = string.Empty;
+        public string? CustomerPhotoUrl { get; set; }
         public int ProviderProfileId { get; set; }
         public int Rating { get; set; }
         public string? Comment { get; set; }

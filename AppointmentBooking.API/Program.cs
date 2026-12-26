@@ -11,6 +11,7 @@ using AppointmentBooking.API.Services.AuthServices;
 using AppointmentBooking.API.Services.AvailabilityServices;
 using AppointmentBooking.API.Services.CatalogServices;
 using AppointmentBooking.API.Services.EmailServices;
+using AppointmentBooking.API.Services.ImageServices;
 using AppointmentBooking.API.Services.NotificationServices;
 using AppointmentBooking.API.Services.ProviderServices;
 using AppointmentBooking.API.Services.ReviewServices;
@@ -57,6 +58,8 @@ builder.Services.AddHostedService<AppointmentReminderService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IAiAssistantService, GeminiAssistantService>();
+builder.Services.AddSingleton<IImageStorage, CloudinaryImageStorage>();
+builder.Services.AddScoped<IImageService, ImageService>();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");
 
@@ -95,6 +98,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("ai", context => RateLimitPartition.GetFixedWindowLimiter(
         ClientKey(context),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 15, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+    options.AddPolicy("images", context => RateLimitPartition.GetFixedWindowLimiter(
+        ClientKey(context),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
     static string ClientKey(HttpContext context) =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown";

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Avatar } from "@/components/Avatar";
 import { Icon, type IconName } from "@/components/Icon";
 import { useAuth } from "@/context/AuthContext";
 
@@ -57,9 +58,7 @@ export function DashboardShell({
           <div className="space-y-6">
             {/* User Header */}
             <div className="flex items-center gap-3 px-2 pt-1">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-tint text-sm font-bold text-heading">
-                {user?.name?.slice(0, 1).toUpperCase() ?? "A"}
-              </div>
+              <Avatar name={user?.name} url={user?.photoUrl} size={40} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-ink">
                   {user?.name ?? "Workspace"}

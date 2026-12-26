@@ -7,6 +7,19 @@ namespace AppointmentBooking.API.Services.CatalogServices
 {
     public class ServiceCatalogService : IServiceCatalogService
     {
+        // The owner's view of a service, whether or not the public can see it yet.
+        private const string OwnerServiceSql = """
+            SELECT s.id, s.provider_profile_id AS ProviderProfileId, p.display_name AS ProviderDisplayName,
+                   s.service_category_id AS ServiceCategoryId, c.name AS CategoryName,
+                   s.name, s.description, s.duration_minutes AS DurationMinutes, s.price, s.image_url AS ImageUrl,
+                   s.is_active AS IsActive, s.created_at_utc AS CreatedAtUtc, s.updated_at_utc AS UpdatedAtUtc
+            FROM services s
+            INNER JOIN provider_profiles p ON p.id = s.provider_profile_id
+            INNER JOIN service_categories c ON c.id = s.service_category_id
+            WHERE s.id = @Id
+            LIMIT 1;
+            """;
+
         private readonly DapperContext _context;
 
         public ServiceCatalogService(DapperContext context)
@@ -132,7 +145,7 @@ namespace AppointmentBooking.API.Services.CatalogServices
             var dataSql = $"""
                 SELECT s.id, s.provider_profile_id AS ProviderProfileId, p.display_name AS ProviderDisplayName,
                        s.service_category_id AS ServiceCategoryId, c.name AS CategoryName,
-                       s.name, s.description, s.duration_minutes AS DurationMinutes, s.price,
+                       s.name, s.description, s.duration_minutes AS DurationMinutes, s.price, s.image_url AS ImageUrl,
                        s.is_active AS IsActive, s.created_at_utc AS CreatedAtUtc, s.updated_at_utc AS UpdatedAtUtc
                 {fromClause}
                 ORDER BY s.name ASC
@@ -164,7 +177,7 @@ namespace AppointmentBooking.API.Services.CatalogServices
             const string sql = """
                 SELECT s.id, s.provider_profile_id AS ProviderProfileId, p.display_name AS ProviderDisplayName,
                        s.service_category_id AS ServiceCategoryId, c.name AS CategoryName,
-                       s.name, s.description, s.duration_minutes AS DurationMinutes, s.price,
+                       s.name, s.description, s.duration_minutes AS DurationMinutes, s.price, s.image_url AS ImageUrl,
                        s.is_active AS IsActive, s.created_at_utc AS CreatedAtUtc, s.updated_at_utc AS UpdatedAtUtc
                 FROM services s
                 INNER JOIN provider_profiles p ON p.id = s.provider_profile_id
@@ -217,7 +230,7 @@ namespace AppointmentBooking.API.Services.CatalogServices
                 Now = now
             });
 
-            var created = await GetServiceByIdAsync(newId);
+            var created = await connection.QueryFirstAsync<ServiceDto>(OwnerServiceSql, new { Id = newId });
             return (created, null, StatusCodes.Status201Created);
         }
 
@@ -277,19 +290,7 @@ namespace AppointmentBooking.API.Services.CatalogServices
                 Now = DateTime.UtcNow
             });
 
-            const string fetchSql = """
-                SELECT s.id, s.provider_profile_id AS ProviderProfileId, p.display_name AS ProviderDisplayName,
-                       s.service_category_id AS ServiceCategoryId, c.name AS CategoryName,
-                       s.name, s.description, s.duration_minutes AS DurationMinutes, s.price,
-                       s.is_active AS IsActive, s.created_at_utc AS CreatedAtUtc, s.updated_at_utc AS UpdatedAtUtc
-                FROM services s
-                INNER JOIN provider_profiles p ON p.id = s.provider_profile_id
-                INNER JOIN service_categories c ON c.id = s.service_category_id
-                WHERE s.id = @Id
-                LIMIT 1;
-                """;
-
-            var updated = await connection.QueryFirstAsync<ServiceDto>(fetchSql, new { Id = id });
+            var updated = await connection.QueryFirstAsync<ServiceDto>(OwnerServiceSql, new { Id = id });
             return (updated, null, StatusCodes.Status200OK);
         }
 

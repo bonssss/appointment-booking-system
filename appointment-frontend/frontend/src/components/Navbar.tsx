@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Avatar } from "@/components/Avatar";
 import { openCommandPalette } from "@/components/CommandPalette";
 import { Icon } from "@/components/Icon";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -45,10 +46,7 @@ export function Navbar() {
   const isCustomer = !user || user.role === "Customer";
   const links = [
     ...(isCustomer
-      ? [
-          { href: "/providers", label: "Providers" },
-          { href: "/ai-assistant", label: "AI Assistant" },
-        ]
+      ? [{ href: "/providers", label: "Providers" }]
       : []),
     ...(user
       ? [{ href: homeForRole(user.role), label: isCustomer ? "My Appointments" : "Dashboard" }]
@@ -117,10 +115,18 @@ export function Navbar() {
             ) : user ? (
               <>
                 <NotificationBell key={user.id} />
-                <div className="hidden px-1.5 text-right leading-tight lg:block">
-                  <p className="max-w-40 truncate text-sm font-semibold text-ink">{user.name}</p>
-                  <p className="text-xs font-medium text-accent">{user.role}</p>
-                </div>
+                <Link
+                  href="/account"
+                  aria-label={`Your account, ${user.name}`}
+                  title="Your account"
+                  className="hidden items-center gap-2.5 rounded-full p-0.5 transition hover:bg-sunken md:flex lg:pl-3"
+                >
+                  <span className="hidden text-right leading-tight lg:block">
+                    <span className="block max-w-40 truncate text-sm font-semibold text-ink">{user.name}</span>
+                    <span className="block text-xs font-medium text-accent">{user.role}</span>
+                  </span>
+                  <Avatar name={user.name} url={user.photoUrl} size={36} />
+                </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -185,10 +191,13 @@ export function Navbar() {
             ))}
             {user && (
               <div className="mt-1 flex items-center justify-between gap-3 border-t border-line px-3.5 pt-3">
-                <div className="min-w-0 leading-tight">
-                  <p className="truncate text-sm font-semibold text-ink">{user.name}</p>
-                  <p className="text-xs font-medium text-accent">{user.role}</p>
-                </div>
+                <Link href="/account" aria-label={`Your account, ${user.name}`} className="flex min-w-0 items-center gap-3">
+                  <Avatar name={user.name} url={user.photoUrl} size={40} />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block truncate text-sm font-semibold text-ink">{user.name}</span>
+                    <span className="block text-xs font-medium text-accent">Your account</span>
+                  </span>
+                </Link>
                 <button
                   type="button"
                   onClick={handleLogout}

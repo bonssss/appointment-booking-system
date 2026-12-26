@@ -78,7 +78,7 @@ namespace AppointmentBooking.API.Services.ReviewServices
 
             const string fetchSql = """
                 SELECT r.id, r.appointment_id AS AppointmentId, r.customer_user_id AS CustomerUserId,
-                       u.name AS CustomerName, r.provider_profile_id AS ProviderProfileId,
+                       u.name AS CustomerName, u.photo_url AS CustomerPhotoUrl, r.provider_profile_id AS ProviderProfileId,
                        r.rating, r.comment, r.created_at_utc AS CreatedAtUtc
                 FROM reviews r
                 INNER JOIN users u ON u.id = r.customer_user_id
@@ -117,7 +117,7 @@ namespace AppointmentBooking.API.Services.ReviewServices
 
             const string dataSql = """
                 SELECT r.id, r.appointment_id AS AppointmentId, r.customer_user_id AS CustomerUserId,
-                       u.name AS CustomerName, r.provider_profile_id AS ProviderProfileId,
+                       u.name AS CustomerName, u.photo_url AS CustomerPhotoUrl, r.provider_profile_id AS ProviderProfileId,
                        r.rating, r.comment, r.created_at_utc AS CreatedAtUtc
                 FROM reviews r
                 INNER JOIN users u ON u.id = r.customer_user_id

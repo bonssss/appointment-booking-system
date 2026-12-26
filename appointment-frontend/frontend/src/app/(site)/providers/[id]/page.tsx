@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Avatar } from "@/components/Avatar";
 import { AddToCalendar } from "@/components/AddToCalendar";
 import { DateStrip } from "@/components/DateStrip";
 import { Icon } from "@/components/Icon";
@@ -15,6 +16,7 @@ import {
   formatSlotTime,
   parseDateKey,
 } from "@/lib/format";
+import { sizedImageUrl } from "@/lib/images";
 import { loginHref } from "@/lib/navigation";
 import type {
   AppointmentDto,
@@ -302,10 +304,13 @@ export default function ProviderDetailPage() {
             >
               ← All Providers
             </Link>
-            <h1 className="mt-2 text-3xl font-semibold text-heading">
-              {provider.displayName}
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-body">
+            <div className="mt-3 flex items-center gap-4">
+              <Avatar name={provider.displayName} url={provider.photoUrl} size={72} className="rounded-3xl" />
+              <h1 className="text-3xl font-semibold text-heading">
+                {provider.displayName}
+              </h1>
+            </div>
+            <p className="mt-3 max-w-2xl text-sm text-body">
               {provider.description || "Verified appointment provider."}
             </p>
             <div className="mt-3 flex flex-wrap gap-2 text-xs text-body">
@@ -414,12 +419,21 @@ export default function ProviderDetailPage() {
                       onClick={() => chooseService(svc.id)}
                       aria-pressed={active}
                       style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
-                      className={`animate-fade-up rounded-2xl border p-4 text-left transition hover:shadow-lg ${
+                      className={`animate-fade-up flex flex-col rounded-2xl border p-4 text-left transition hover:shadow-lg ${
                         active
                           ? "border-primary bg-tint/60"
                           : "border-line bg-canvas hover:border-line-strong"
                       }`}
                     >
+                      {svc.imageUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={sizedImageUrl(svc.imageUrl, 720, 360)}
+                          alt=""
+                          loading="lazy"
+                          className="mb-3 aspect-2/1 w-full rounded-xl bg-sunken object-cover"
+                        />
+                      )}
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-ink">
                           {svc.name}
@@ -657,7 +671,8 @@ export default function ProviderDetailPage() {
                     className="rounded-2xl bg-canvas p-3.5 text-sm"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-ink">
+                      <span className="flex items-center gap-2 font-semibold text-ink">
+                        <Avatar name={r.customerName} url={r.customerPhotoUrl} size={28} />
                         {r.customerName}
                       </span>
                       <span className="text-xs font-bold text-heading">

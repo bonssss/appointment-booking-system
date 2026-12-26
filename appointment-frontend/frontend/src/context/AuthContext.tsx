@@ -16,6 +16,7 @@ import {
   getStoredUser,
   refreshAccessToken,
   saveAuthSession,
+  saveStoredUser,
 } from "@/lib/api";
 import { useHydrated } from "@/lib/hooks";
 import type { AuthResponse, RegisterResponse, UserDto } from "@/types/api";
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const me = await apiFetch<UserDto>("/api/v1/users/me", { auth: true });
+      saveStoredUser(me);
       setUser(me);
     } catch (err) {
       // Only a rejected session (401/403) means we must drop the local user.

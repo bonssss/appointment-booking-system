@@ -55,7 +55,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             const string insertSql = """
                 INSERT INTO users (name, email, password, role, is_active, created_at_utc, updated_at_utc)
                 VALUES (@Name, @Email, @Password, @Role, TRUE, @Now, @Now)
-                RETURNING id, name, email, phone_number AS PhoneNumber, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
+                RETURNING id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 
             Users user;
@@ -91,7 +91,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             using var connection = _context.CreateConnection();
 
             const string sql = """
-                SELECT id, name, email, phone_number AS PhoneNumber, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
+                SELECT id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
                 FROM users
                 WHERE LOWER(email) = @Email
                 LIMIT 1;
@@ -132,7 +132,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             using var connection = _context.CreateConnection();
 
             const string linkSql = """
-                SELECT u.id, u.name, u.email, u.phone_number AS PhoneNumber, u.password, u.role,
+                SELECT u.id, u.name, u.email, u.phone_number AS PhoneNumber, u.photo_url AS PhotoUrl, u.password, u.role,
                        u.is_active AS IsActive, u.created_at_utc AS CreatedAtUtc, u.updated_at_utc AS UpdatedAtUtc
                 FROM oauth_accounts oa
                 INNER JOIN users u ON u.id = oa.user_id
@@ -141,7 +141,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                 """;
 
             const string userSql = """
-                SELECT id, name, email, phone_number AS PhoneNumber, password, role,
+                SELECT id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, password, role,
                        is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
                 FROM users
                 WHERE LOWER(email) = @Email
@@ -173,7 +173,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                     const string insertUserSql = """
                         INSERT INTO users (name, email, password, role, is_active, oauth_role_pending, created_at_utc, updated_at_utc)
                         VALUES (@Name, @Email, @Password, 'Customer', TRUE, TRUE, @Now, @Now)
-                        RETURNING id, name, email, phone_number AS PhoneNumber, password, role,
+                        RETURNING id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, password, role,
                                   is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                         """;
 
@@ -233,7 +233,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             using var connection = _context.CreateConnection();
 
             const string linkedUserSql = """
-                SELECT u.id, u.name, u.email, u.phone_number AS PhoneNumber, u.password, u.role,
+                SELECT u.id, u.name, u.email, u.phone_number AS PhoneNumber, u.photo_url AS PhotoUrl, u.password, u.role,
                        u.is_active AS IsActive, u.oauth_role_pending AS OauthRolePending,
                        u.created_at_utc AS CreatedAtUtc, u.updated_at_utc AS UpdatedAtUtc
                 FROM oauth_accounts oa
@@ -256,7 +256,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                 UPDATE users
                 SET role = @Role, oauth_role_pending = FALSE, updated_at_utc = @Now
                 WHERE id = @UserId
-                RETURNING id, name, email, phone_number AS PhoneNumber, password, role,
+                RETURNING id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, password, role,
                           is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc;
                 """;
 
@@ -320,7 +320,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             }
 
             const string userSql = """
-                SELECT id, name, email, phone_number AS PhoneNumber, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
+                SELECT id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, password, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc, updated_at_utc AS UpdatedAtUtc
                 FROM users
                 WHERE id = @UserId
                 LIMIT 1;
@@ -371,7 +371,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             using var connection = _context.CreateConnection();
 
             const string sql = """
-                SELECT id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
+                SELECT id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc
                 FROM users
                 WHERE id = @UserId
                 LIMIT 1;
@@ -389,7 +389,7 @@ namespace AppointmentBooking.API.Services.AuthServices
                 UPDATE users
                 SET name = @Name, phone_number = @PhoneNumber, updated_at_utc = @Now
                 WHERE id = @UserId
-                RETURNING id, name, email, phone_number AS PhoneNumber, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
+                RETURNING id, name, email, phone_number AS PhoneNumber, photo_url AS PhotoUrl, role, is_active AS IsActive, created_at_utc AS CreatedAtUtc;
                 """;
 
             var updated = await connection.QueryFirstOrDefaultAsync<UserDto>(sql, new
@@ -490,6 +490,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             Name = user.Name,
             Email = user.Email,
             PhoneNumber = user.PhoneNumber,
+            PhotoUrl = user.PhotoUrl,
             Role = user.Role,
             IsActive = user.IsActive,
             CreatedAtUtc = user.CreatedAtUtc

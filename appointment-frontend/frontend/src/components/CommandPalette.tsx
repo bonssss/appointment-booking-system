@@ -86,6 +86,7 @@ export function CommandPalette() {
             icon: "calendar" as const,
             run: go(homeForRole(user.role)),
           },
+          { id: "account", label: "Your account", icon: "user" as const, run: go("/account") },
           { id: "notifications", label: "Notifications", icon: "bell" as const, run: go("/notifications") },
         ]
       : [

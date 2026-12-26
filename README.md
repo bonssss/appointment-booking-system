@@ -19,7 +19,7 @@ appointment-setter/
 │   ├── Services/                      # Business logic & Dapper data access
 │   ├── Models/                        # Domain models
 │   ├── DTOS/                          # Request/response DTOs
-│   ├── Database/                      # PostgreSQL SQL schema scripts (001–008)
+│   ├── Database/                      # PostgreSQL SQL schema scripts (001–009)
 │   ├── Context/DapperContext.cs       # Npgsql connection factory
 │   ├── Middleware/                    # Global RFC 7807 ProblemDetails exception handler
 │   ├── Health/                        # DB health check for /health
@@ -56,6 +56,7 @@ appointment-setter/
 - **AI Assistant:** A Gemini chatbot, on `/ai-assistant` and in a floating window on other pages, for every signed-in role. It answers questions about Appointly only, from the facts in `Services/AiServices/AssistantKnowledge.cs` (update them when behaviour changes), and finds live slots via read-only tools. It never creates a booking without the customer pressing **Book**. Without a `Gemini:ApiKey` it falls back to basic automatic answers.
 - **Role-Based Dashboards:** Dedicated `/provider` and `/admin` workspaces with KPI cards, sparklines, status breakdown charts, hourly schedule grid, and user/category governance.
 
+- **Image Uploads:** Profile photos, provider photos and service images, stored in Cloudinary. Uploads pass through the API, which checks ownership, size (5 MB) and the real file type, and deletes the old file when an image is replaced. Configure `Cloudinary:*`; without it everything else works and uploads explain that they are not set up. Storage sits behind `IImageStorage`. Requires `Database/009_images.sql`.
 - **Appointment Reminders:** A background service sends customers one in-app + email reminder ahead of each confirmed appointment. Configure `Reminders:Enabled`, `Reminders:LeadHours` (default 24) and `Reminders:PollMinutes` (default 5). Requires `Database/008_appointment_reminders.sql`.
 - **Faster Booking:** Openings per day at a glance, one-click "next available" slot, live countdown to the next visit, activity timeline, and Google Calendar / `.ics` export.
 - **Themes & Command Menu:** Light and dark themes driven by the design tokens in `globals.css`, plus a `Ctrl/⌘ K` menu to jump to pages and providers.
@@ -65,7 +66,7 @@ appointment-setter/
 
 ### Option A — Run Everything with Docker Compose
 
-Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD`, `ConnectionStrings__DefaultConnection` (e.g. `Host=postgres;Port=5432;Database=appointment_booking;Username=postgres;Password=<your password>`), and `Jwt__Key` (at least 32 random characters, e.g. `openssl rand -hex 32`). Then start PostgreSQL (auto-initialized with `001`–`008` SQL schemas), the API, and the Next.js frontend:
+Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD`, `ConnectionStrings__DefaultConnection` (e.g. `Host=postgres;Port=5432;Database=appointment_booking;Username=postgres;Password=<your password>`), and `Jwt__Key` (at least 32 random characters, e.g. `openssl rand -hex 32`). Then start PostgreSQL (auto-initialized with `001`–`009` SQL schemas), the API, and the Next.js frontend:
 
 ```bash
 cp .env.example .env
@@ -100,9 +101,10 @@ PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Data
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/006_oauth_accounts.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/007_oauth_role_pending.sql
 PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/008_appointment_reminders.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d appointment_booking -f Database/009_images.sql
 ```
 
-Upgrading an existing database? Re-run `001`–`008` in order — they are idempotent and add newer columns/constraints (such as `users.phone_number` and `ck_appointments_status`).
+Upgrading an existing database? Re-run `001`–`009` in order — they are idempotent and add newer columns/constraints (such as `users.phone_number` and `ck_appointments_status`).
 
 ### 2. Configure Backend Secrets & Run the API
 
@@ -119,6 +121,11 @@ dotnet user-secrets set "Smtp:EnableSsl" "true"
 dotnet user-secrets set "Smtp:Username" "your-email@gmail.com"
 dotnet user-secrets set "Smtp:FromEmail" "no-reply@example.com"
 dotnet user-secrets set "Smtp:Password" "your-app-password"
+
+# Optional: image uploads (free account at cloudinary.com, keys under Settings > API Keys)
+dotnet user-secrets set "Cloudinary:CloudName" "your-cloud-name"
+dotnet user-secrets set "Cloudinary:ApiKey" "your-api-key"
+dotnet user-secrets set "Cloudinary:ApiSecret" "your-api-secret"
 
 # Optional: Google Gemini AI Receptionist
 dotnet user-secrets set "Gemini:ApiKey" "your-gemini-api-key"
