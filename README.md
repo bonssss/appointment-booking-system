@@ -180,6 +180,33 @@ The **Sign in with Google** button uses Google Identity Services (OAuth 2.0 / Op
 
 Verified Google accounts are linked to an existing user with the same email (keeping their current role) or create a new account with an unguessable random password hash. Brand-new Google users pick **Customer** or **Provider** in a dialog right after signing in (`POST /api/v1/auth/google/role`, allowed once per account); new Provider profiles still require admin approval. Links are stored in `oauth_accounts` (`Database/006_oauth_accounts.sql`), and new accounts use `users.oauth_role_pending` (`Database/007_oauth_role_pending.sql`).
 
+## Hosting on Vercel
+
+[`vercel.json`](vercel.json) deploys the website and the API together as one Vercel project on one address: the website is built from source, the API runs from its [Dockerfile](AppointmentBooking.API/Dockerfile), and `/api/*` goes to the API. Vercel Services and container images are in beta.
+
+1. **Database.** Create a PostgreSQL database that supports `btree_gist`, such as [Neon](https://neon.com). From `AppointmentBooking.API/`, apply the scripts using its address:
+   ```bash
+   for f in Database/0*.sql; do psql "postgresql://..." -v ON_ERROR_STOP=1 -f "$f" || break; done
+   ```
+2. **Project.** Import the repository in Vercel, keep the root directory as it is, and add these environment variables:
+
+   | Variable | Value |
+   | --- | --- |
+   | `PORT` | `8080` (where the API's container listens) |
+   | `Hosting__Serverless` | `true` |
+   | `ReverseProxy__Count` | `1` |
+   | `DATABASE_URL` | The `postgresql://` address of the database |
+   | `Jwt__Key` | A new key: `openssl rand -hex 32` |
+   | `CRON_SECRET` | Another random value: `openssl rand -hex 32` |
+   | `App__FrontendUrl` | The site's address, used for links in emails |
+   | `Smtp__*`, `Cloudinary__*`, `Gemini__ApiKey` | Same as in [`.env.example`](.env.example) |
+   | `Google__ClientId`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Optional; also add the site's address to the client's authorized JavaScript origins |
+
+   Leave `NEXT_PUBLIC_API_URL` out: the website then calls the API on its own address.
+3. **Check.** `/health` should say `Healthy`. Then register and [promote yourself to admin](#4-promote-your-first-admin-user).
+
+Vercel pauses the API between requests, so `Hosting__Serverless=true` sends emails before each response instead of in the background. A daily job in `vercel.json` (06:00 UTC) sends reminders for confirmed visits in the next 36 hours. Rate limits are counted separately by each running copy of the API.
+
 ## Documentation
 
 - [Software Requirements Specification (SRS) & Software Design Document (SDD)](./AppointmentBooking.API/appointment_booking_srs_sdd.md)

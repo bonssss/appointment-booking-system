@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Context;
 using AppointmentBooking.API.DTOS.AI;
 using AppointmentBooking.API.DTOS.Appointments;
@@ -71,7 +72,7 @@ namespace AppointmentBooking.API.Services.AiServices
             """;
 
         private double? ReminderLeadHours => _configuration.GetValue("Reminders:Enabled", true)
-            ? _configuration.GetValue("Reminders:LeadHours", 24d)
+            ? _configuration.ReminderLeadHours()
             : null;
 
         public GeminiAssistantService(

@@ -81,7 +81,7 @@ namespace AppointmentBooking.API.Services.AiServices
 
         private static string Render(Topic topic, double? reminderLeadHours) =>
             topic.Text.Replace("{REMINDERS}", reminderLeadHours is { } hours
-                ? $"Customers also get one reminder about {hours} hours before a confirmed appointment."
+                ? $"Customers also get one reminder within the {hours} hours before a confirmed appointment."
                 : "Automatic reminders before an appointment are currently turned off.");
     }
 }

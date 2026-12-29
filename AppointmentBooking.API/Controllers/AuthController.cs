@@ -84,9 +84,9 @@ namespace AppointmentBooking.API.Controllers
         [ProducesResponseType(StatusCodes.Status202Accepted)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
-        public IActionResult ForgotPassword([FromBody] ForgotPasswordRequest request)
+        public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
         {
-            var (error, statusCode) = _passwordResetService.RequestReset(request.Email);
+            var (error, statusCode) = await _passwordResetService.RequestResetAsync(request.Email);
             return error is null
                 ? Accepted(new { message = "If an account uses this email, a reset link is on its way." })
                 : Problem(detail: error, statusCode: statusCode);

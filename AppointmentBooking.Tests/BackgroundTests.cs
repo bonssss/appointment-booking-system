@@ -45,7 +45,7 @@ public sealed class EmailQueueTests
     public async Task Queueing_does_not_wait_and_a_failure_does_not_stop_the_rest()
     {
         var sender = new SlowSender();
-        var queue = new EmailQueue(sender, NullLogger<EmailQueue>.Instance);
+        var queue = new EmailQueue(sender, new ConfigurationBuilder().Build(), NullLogger<EmailQueue>.Instance);
         await queue.StartAsync(CancellationToken.None);
 
         for (var i = 0; i < 10; i++)

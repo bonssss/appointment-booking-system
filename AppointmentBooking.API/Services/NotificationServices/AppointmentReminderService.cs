@@ -15,6 +15,7 @@ namespace AppointmentBooking.API.Services.NotificationServices
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<AppointmentReminderService> _logger;
         private readonly bool _enabled;
+        private readonly bool _serverless;
         private readonly TimeSpan _lead;
         private readonly TimeSpan _pollInterval;
 
@@ -28,7 +29,8 @@ namespace AppointmentBooking.API.Services.NotificationServices
             _scopeFactory = scopeFactory;
             _logger = logger;
             _enabled = configuration.GetValue("Reminders:Enabled", true);
-            _lead = TimeSpan.FromHours(Math.Clamp(configuration.GetValue("Reminders:LeadHours", 24d), 0.25, 168));
+            _serverless = configuration.IsServerless();
+            _lead = TimeSpan.FromHours(configuration.ReminderLeadHours());
             _pollInterval = TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("Reminders:PollMinutes", 5d), 0.05, 60));
         }
 
@@ -37,6 +39,12 @@ namespace AppointmentBooking.API.Services.NotificationServices
             if (!_enabled)
             {
                 _logger.LogInformation("Appointment reminders are disabled.");
+                return;
+            }
+
+            if (_serverless)
+            {
+                // The host's scheduler calls RunOnceAsync through JobsController instead.
                 return;
             }
 
@@ -68,7 +76,11 @@ namespace AppointmentBooking.API.Services.NotificationServices
             }
         }
 
-        private async Task SendDueRemindersAsync(CancellationToken stoppingToken)
+        /// <summary>Sends the reminders due now and returns how many there were.</summary>
+        public Task<int> RunOnceAsync(CancellationToken cancellationToken) =>
+            _enabled ? SendDueRemindersAsync(cancellationToken) : Task.FromResult(0);
+
+        private async Task<int> SendDueRemindersAsync(CancellationToken stoppingToken)
         {
             // Claim and mark in one statement so several API instances never remind twice.
             // Bookings made inside the lead window are skipped: the customer has only just
@@ -100,7 +112,7 @@ namespace AppointmentBooking.API.Services.NotificationServices
 
             if (due.Count == 0)
             {
-                return;
+                return 0;
             }
 
             using var scope = _scopeFactory.CreateScope();
@@ -123,6 +135,7 @@ namespace AppointmentBooking.API.Services.NotificationServices
             }
 
             _logger.LogInformation("Processed {Count} appointment reminder(s).", due.Count);
+            return due.Count;
         }
 
         private sealed class DueReminder

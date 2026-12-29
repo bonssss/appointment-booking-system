@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using AppointmentBooking.API.Context;
+using AppointmentBooking.API.Extensions;
 using AppointmentBooking.API.Services.EmailServices;
 using Dapper;
 using Microsoft.IdentityModel.Tokens;
@@ -12,6 +13,7 @@ namespace AppointmentBooking.API.Services.AuthServices
         private const int LinkMinutes = 30;
         private const int MaxLinksPerHour = 5;
         private static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(1);
+        private static readonly TimeSpan ServerlessReplyTime = TimeSpan.FromSeconds(4);
 
         private readonly DapperContext _context;
         private readonly IEmailService _emailService;
@@ -30,7 +32,7 @@ namespace AppointmentBooking.API.Services.AuthServices
             _logger = logger;
         }
 
-        public (string? Error, int StatusCode) RequestReset(string email)
+        public async Task<(string? Error, int StatusCode)> RequestResetAsync(string email)
         {
             if (string.IsNullOrWhiteSpace(_configuration["Smtp:Host"])
                 || string.IsNullOrWhiteSpace(_configuration["Smtp:FromEmail"]))
@@ -39,7 +41,14 @@ namespace AppointmentBooking.API.Services.AuthServices
             }
 
             // The account lookup also runs in the background, so response time cannot reveal who has an account.
-            _ = SendLinkInBackgroundAsync(email.Trim().ToLowerInvariant());
+            var sending = SendLinkInBackgroundAsync(email.Trim().ToLowerInvariant());
+            if (_configuration.IsServerless())
+            {
+                // Work left after the response would be paused, so wait for it, and for long enough
+                // that a real account normally takes no longer than an unknown one.
+                await Task.WhenAll(sending, Task.Delay(ServerlessReplyTime));
+            }
+
             return (null, StatusCodes.Status202Accepted);
         }
 

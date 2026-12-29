@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using AppointmentBooking.API.Extensions;
 
 namespace AppointmentBooking.API.Services.EmailServices
 {
@@ -11,6 +12,7 @@ namespace AppointmentBooking.API.Services.EmailServices
     /// <summary>
     /// Queues emails and sends them in the background, so nobody waits for the mail server.
     /// The queue lives in memory: a normal shutdown sends what is left, a crash loses it.
+    /// With Hosting:Serverless there is no queue and each email is sent before the caller continues.
     /// </summary>
     public sealed class EmailQueue : BackgroundService, IEmailService
     {
@@ -21,17 +23,25 @@ namespace AppointmentBooking.API.Services.EmailServices
         private readonly Channel<Email> _channel = Channel.CreateBounded<Email>(Capacity);
         private readonly IEmailSender _sender;
         private readonly ILogger<EmailQueue> _logger;
+        private readonly bool _sendNow;
 
-        public EmailQueue(IEmailSender sender, ILogger<EmailQueue> logger)
+        public EmailQueue(IEmailSender sender, IConfiguration configuration, ILogger<EmailQueue> logger)
         {
             _sender = sender;
             _logger = logger;
+            _sendNow = configuration.IsServerless();
         }
 
         public Task SendEmailAsync(string toEmail, string subject, string body, string? htmlBody = null)
         {
+            var email = new Email(toEmail, subject, body, htmlBody);
+            if (_sendNow)
+            {
+                return DeliverAsync(email);
+            }
+
             // With the default "wait" mode TryWrite only fails when the queue is full or closed.
-            if (!_channel.Writer.TryWrite(new Email(toEmail, subject, body, htmlBody)))
+            if (!_channel.Writer.TryWrite(email))
             {
                 _logger.LogError("Email queue is full or closed; dropped '{Subject}'.", subject);
             }
@@ -59,16 +69,21 @@ namespace AppointmentBooking.API.Services.EmailServices
         {
             await foreach (var email in _channel.Reader.ReadAllAsync())
             {
-                using var timeout = new CancellationTokenSource(SendTimeout);
-                try
-                {
-                    await _sender.SendAsync(email.To, email.Subject, email.Body, email.HtmlBody, timeout.Token);
-                }
-                catch (Exception ex)
-                {
-                    // One bad address or a mail server outage must not stop the queue.
-                    _logger.LogError(ex, "Failed to send the email '{Subject}'.", email.Subject);
-                }
+                await DeliverAsync(email);
+            }
+        }
+
+        private async Task DeliverAsync(Email email)
+        {
+            using var timeout = new CancellationTokenSource(SendTimeout);
+            try
+            {
+                await _sender.SendAsync(email.To, email.Subject, email.Body, email.HtmlBody, timeout.Token);
+            }
+            catch (Exception ex)
+            {
+                // One bad address or a mail server outage must not stop the queue or fail the request.
+                _logger.LogError(ex, "Failed to send the email '{Subject}'.", email.Subject);
             }
         }
 
